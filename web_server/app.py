@@ -376,36 +376,39 @@ def map_data():
 def generate_otp():
     return str(random.randint(100000, 999999))
 
-def send_otp_email(to_email, otp_code):
-    msg = MIMEMultipart()
-    msg['subject'] = "Mã OTP Đổi Mật Khẩu KnowYourAQI"
-    msg['From'] = os.getenv('EMAIL_USER')
-    msg['To'] = to_email
-    body = f"Bạn đã yêu cầu đổi mật khẩu. Mã OTP của bạn là: {otp_code}\nMã này có hiệu lực trong 5 phút."
-    msg.attach(MIMEText(body, 'plain'))
-
+def send_otp_email(email, otp_code):
     try:
-        # Nhớ import os ở đầu file nhé
-        server = smtplib.SMTP('smtp.gmail.com', 587) # 587: Hard-code server của Google 
-        server.starttls()
+        url = "https://api.brevo.com/v3/smtp/email"
+        api_key = os.getenv("BREVO_API_KEY") 
         
-
-        email_user = os.getenv('EMAIL_USER')
-        email_pass = os.getenv('EMAIL_PASS')
-
-        print(">>> KIỂM TRA BIẾN MÔI TRƯỜNG <<<")
-        print(f"User: {email_user}")
-        print(f"Pass: {email_pass}")
+        headers = {
+            "accept": "application/json",
+            "api-key": api_key,
+            "content-type": "application/json"
+        }
         
+        # Cấu hình nội dung thư
+        payload = {
+            # Thay 'email_của_bạn@gmail.com' bằng Email bạn đã xác thực trên Brevo
+            "sender": {"name": "KnowYourAQI System", "email": "huugiangtruongngo@gmail.com"},
+            "to": [{"email": email}],
+            "subject": "Mã OTP xác nhận khôi phục mật khẩu",
+            "htmlContent": f"<h3>Chào bạn,</h3><p>Mã OTP khôi phục mật khẩu của bạn là: <strong style='color:red; font-size:20px;'>{otp_code}</strong></p><p>Mã này có hiệu lực trong 5 phút.</p>"
+        }
         
-        server.login(email_user, email_pass)
-        server.send_message(msg)
-        server.quit()
-        print(f"Đã gửi mã OTP đến {to_email}")
-        return True
+        # Bắn lệnh gửi đi qua cổng 443
+        response = requests.post(url, json=payload, headers=headers)
+        
+        if response.status_code == 201:
+            print("Gửi OTP qua Brevo API thành công!")
+            return True
+        else:
+            print(f"Lỗi gửi mail API: {response.text}")
+            return False
+            
     except Exception as e:
-        print(f"LỖI GỬI MAIL THỰC SỰ LÀ: {e}") # In thẳng ra Log của Render để xem
-        return "Đã xảy ra lỗi khi gửi mail, vui lòng xem Log!"
+        print(f"Lỗi hệ thống khi gọi API gửi mail: {e}")
+        return False
     
 
 @app.route('/api/request_password_reset', methods=['POST'])

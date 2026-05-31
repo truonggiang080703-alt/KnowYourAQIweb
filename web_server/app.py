@@ -66,7 +66,7 @@ print(f"Debug: Đã lấy được email: {SENDER_EMAIL}")
 # -- CẤU HÌNH GỬI EMAIL --
 app.config['MAIL_SERVER'] = 'smtp.gmail.com'
 app.config['MAIL_PORT'] = 587
-app.config['MAIL_USE_TLS'] = False
+app.config['MAIL_USE_TLS'] = True 
 app.config['MAIL_USE_SSL'] = True
 
 
@@ -404,8 +404,8 @@ def send_otp_email(to_email, otp_code):
         print(f"Đã gửi mã OTP đến {to_email}")
         return True
     except Exception as e:
-        print(f"Lỗi khi gửi email: {e}")
-        return False
+        print(f"LỖI GỬI MAIL THỰC SỰ LÀ: {e}") # In thẳng ra Log của Render để xem
+        return "Đã xảy ra lỗi khi gửi mail, vui lòng xem Log!"
     
 
 @app.route('/api/request_password_reset', methods=['POST'])

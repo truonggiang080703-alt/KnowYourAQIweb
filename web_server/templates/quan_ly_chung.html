@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+
+{% block title %}KnowYourAQI {% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    {% if current_user.is_authenticated %}
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2 class="fw-bold" style="font-family: 'iCielCadena', sans-serif;">Quản lý Trạm đo KnowYourAQI</h2>
+            <button class="btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#addDeviceModal" ><i class="fas fa-plus"></i> <span data-i18n="add_new_device"> Thêm Trạm Mới</span>
+            </button>
+        </div>
+
+        <div class="row g-4">
+            {% for device in devices %}
+            <div class="col-md-4">
+                <div class="card h-100 shadow-sm border-0 rounded-4 transition-hover">
+                    <div class="card-body p-4">
+                        <div class="d-flex justify-content-between mb-3">
+                            <div class="text-primary fs-1">
+                                <i class="fas fa-microchip"></i>
+                            </div>
+                            <div id ="status-badge-{{ device.id }}">
+                                {% if device.status == 'online' %}
+                                    <span class="badge bg-success rounded-pill px-3 py-2">Online</span>
+                                {% else %}
+                                    <span class="badge bg-danger rounded-pill px-3 py-2">Offline</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        
+                        <h5 class="card-title fw-bold fs-4">{{ device.name }}</h5>
+                        <p class="card-text text-muted"><span data-i18n="device_ID"> ID Thiết bị: <code>{{ device.id }}</code></span></p>
+                        <p id="warning-text-{{ device.id }}" class="text-danger small mt-1 mb-1 fw-bold {% if device.status == 'online' %}d-none{% endif %}">
+                            <i class="fas fa-exclamation-triangle"></i> <span data-i18n="lost_connection"> Thiết bị đã mất kết nối. Vui lòng kiểm tra lại.
+                        </p>
+
+                        <hr>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <a href="/quan-ly/{{ device.id }}" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+                                <span data-i18n="view_data">Xem Dữ Liệu</span>
+                            </a>
+                            <div>
+                                <button class="btn btn-light btn-sm text-secondary rounded-circle" data-bs-toggle="modal" data-bs-target="#renameModal-{{ device.id }}">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="btn btn-danger btn-sm rounded-circle" data-bs-toggle="modal" data-bs-target="#deleteModal-{{ device.id }}">
+                                    <i class="fas fa-trash-alt"></i>
+                                </button>
+                            </div>      
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="modal fade" id="deleteModal-{{ device.id }}" tabindex="-1">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content rounded-4 border-0 shadow">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold text-danger"><i class="fas fa-exclamation-triangle"></i> Cảnh Báo Xóa Trạm</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    Bạn có chắc chắn muốn xóa vĩnh viễn <strong>{{ device.name }}</strong> (ID: <code>{{ device.id }}</code>) không?<br>
+                    <span class="text-muted small">Toàn bộ lịch sử dữ liệu của trạm này cũng sẽ bị xóa sạch và không thể khôi phục!</span>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy</button>
+                    <button type="button" class="btn btn-danger rounded-pill px-4" onclick="confirmDeleteDevice('{{ device.id }}')">Xóa Vĩnh Viễn</button>
+                </div>
+                </div>
+            </div>
+            </div>
+
+            <div class="modal fade" id="renameModal-{{ device.id }}" tabindex="-1">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content rounded-4 border-0 shadow">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold">Đổi Tên Trạm</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label text-muted small">Tên mới cho thiết bị <code>{{ device.id }}</code></label>             
+                    <input type="text" class="form-control" id="newName-{{ device.id }}" value="{{ device.name }}" autocomplete="off" onkeypress="checkEnter(event, '{{ device.id }}')" oninput="clearError('newName-{{ device.id }}', 'errorName-{{ device.id }}')">
+                    <small id="errorName-{{ device.id }}" class="text-danger d-none">Vui lòng nhập tên thiết bị!</small>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy</button>
+                    <button type="button" class="btn btn-primary rounded-pill px-4" onclick="saveDeviceName('{{ device.id }}')">Lưu Thay Đổi</button>
+                </div>
+                </div>
+            </div>
+            </div>
+            {% endfor %}
+            <div class="modal fade" id="addDeviceModal" tabindex="-1">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content rounded-4 border-0 shadow">
+                        <div class="modal-header border-0 pb-0">
+                            <h5 class="modal-title fw-bold" data-i18n="add_new_device">Thêm Trạm Mới</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="mb-3">
+                                <label class="form-label text-muted small" data-i18n="device_ID">Mã thiết bị (Device ID / MAC)</label>
+                                <input type="text" class="form-control" id="newDeviceId" placeholder="VD: ESP_A1B2, FAKE_004..." autocomplete="off" oninput="clearError('newDeviceId', 'errorDeviceId')">
+                                <small id="errorDeviceId" class="text-danger d-none">Vui lòng nhập mã thiết bị!</small>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label class="form-label text-muted small" data-i18n="device_name">Tên thiết bị hiển thị</label>
+                                <input type="text" class="form-control" id="newDeviceName" placeholder="VD: Trạm Hành Lang" autocomplete="off" onkeypress="checkAddEnter(event)" oninput="clearError('newDeviceName', 'errorDeviceName')">
+                                <small id="errorDeviceName" class="text-danger d-none">Vui lòng nhập tên thiết bị!</small>
+                            </div>
+                        </div>
+                        <div class="modal-footer border-0 pt-0">
+                            <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal" data-i18n="cancel">Hủy</button>
+                            <button type="button" class="btn btn-primary rounded-pill px-4" onclick="addNewDevice()" data-i18n="add_device">Thêm Thiết Bị</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+        <h4 class="fw-bold text-success mb-3 mt-5"><i class="fas fa-map-marked-alt"></i> <span data-i18n="device_map"> Bản đồ Trạm đo</span></h4>
+        <div class="card shadow-sm border-0 rounded-4 mb-5">
+            <div class="card-body p-2">
+                <div id="stationMap" style="height: 450px; border-radius: 12px; z-index: 1;"></div>
+            </div>
+        </div>
+    {% else %}
+        <div class="row justify-content-center mt-5 pt-5">
+            <div class="col-md-7 text-center">
+                <div class="card shadow-sm border-0 rounded-4 p-5 bg-light">
+                    <div class="mb-4">
+                        <i class="fas fa-lock text-secondary" style="font-size: 5rem;"></i>
+                    </div>
+                    <div class="mb-3" data-i18n="about_content_2"> 
+                        <h2 class="fw-bold text-dark mb-3">Bạn chưa đăng nhập!</h2>
+                        <p class="text-muted mb-4 fs-5">Vui lòng đăng nhập tài khoản hệ thống <strong>KnowYourAQI</strong> để sử dụng các tính năng thêm trạm, giám sát cảm biến và xem biểu đồ phân tích chi tiết.</p>
+                    </div>
+
+                    <div class="d-flex justify-content-center gap-3">
+                        <a href="/login" class="btn btn-primary rounded-pill px-4 py-2 fw-bold text-white">
+                            <i class="fas fa-sign-in-alt"></i> <span data-i18n="login_now">Đăng Nhập Ngay</span>
+                        </a>
+                        <a href="/register" class="btn btn-outline-success rounded-pill px-4 py-2 fw-bold">
+                            <i class="fas fa-user-plus"></i> <span data-i18n="register">Đăng Ký</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    {% endif %}
+</div>
+
+<style>
+    .transition-hover {
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+    .transition-hover:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 .5rem 1rem rgba(0,0,0,.15)!important;
+    }
+</style>
+
+<script src="{{ url_for('static', filename='js/managedevice.js') }}"></script>
+    </div>
+
+
+{% endblock %}

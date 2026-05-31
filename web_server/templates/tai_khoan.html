@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+
+{% block title %}KnowYourAQI - Accounts{% endblock %}
+
+{% block content %}
+
+    <div class="container mt-5">
+    {% if current_user.is_authenticated %}
+    <h2 class="fw-bold mb-4 text-success" style="font-family: 'iCielCadena', sans-serif;" data-i18n="account_management">Quản lý Tài Khoản</h2>
+        
+        <div class="row">
+            <div class="col-md-4 mb-4">
+                <div class="card shadow-sm border-0 rounded-4 text-center p-4">
+                    <div class="mb-3">
+                        <img src="https://ui-avatars.com/api/?name={{ current_user.username }}&background=198754&color=fff&size=120" class="rounded-circle shadow-sm" alt="Avatar">
+                    </div>
+                    <h4 class="fw-bold text-dark">{{ current_user.username }}</h4>
+                    <h4 class="form-label text-muted small">Email: {{ current_user.email }}</h4>
+                    
+                </div>
+            </div>
+
+            <div class="col-md-8 mb-4">
+                <div class="card shadow-sm border-0 rounded-4">
+                    <div class="card-header bg-white border-bottom-0 pt-4 pb-0">
+                        <ul class="nav nav-tabs card-header-tabs" id="accountTabs" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active fw-bold" id="security-tab" data-bs-toggle="tab" data-bs-target="#security" type="button" role="tab" data-i18n="change_password">Đổi Mật Khẩu</button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link fw-bold" id="settings-tab" data-bs-toggle="tab" data-bs-target="#settings" type="button" role="tab" data-i18n="system_settings">Cài Đặt Hệ Thống</button>
+                            </li>
+                        </ul>
+                    </div>
+                    
+                    <div class="card-body p-4">
+                        <div class="tab-content" id="accountTabsContent">
+                            
+                            <div class="tab-pane fade show active" id="security" role="tabpanel">
+                                <h5 class="fw-bold mb-3" data-i18n="change_new_password">Đổi mật khẩu bảo mật</h5>
+                                
+                                <div id="changePassError" class="alert alert-danger d-none small py-2"></div>
+                                <div id="changePassSuccess" class="alert alert-success d-none small py-2"></div>
+
+                                <div class="mb-3">
+                                    <label class="form-label text-muted small" data-i18n="current_password">Mật khẩu hiện tại</label>
+                                    <input type="password" class="form-control" id="oldPassword">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label text-muted small" data-i18n="new_password">Mật khẩu mới</label>
+                                    <input type="password" class="form-control" id="newPassword">
+                                </div>
+                                <div class="mb-4">
+                                    <label class="form-label text-muted small" data-i18n="confirm_password">Xác nhận mật khẩu mới</label>
+                                    <input type="password" class="form-control" id="confirmPassword">
+                                </div>
+                                <button class="btn btn-primary rounded-pill px-4" onclick="changePassword()" data-i18n="update_password">Cập Nhật Mật Khẩu</button>
+                            </div>
+
+                            <div class="tab-pane fade" id="settings" role="tabpanel">
+                                <h5 class="fw-bold mb-3" data-i18n="custom_alert">Tùy chỉnh cảnh báo (Pushbullet)</h5>
+                                <div class="form-check form-switch mb-3">
+                                    <input class="form-check-input" type="checkbox" id="pushbulletSwitch" checked>
+                                    <label class="form-check-label" for="pushbulletSwitch" data-i18n="send_notifications">Nhận thông báo khi AQI vượt ngưỡng nguy hiểm</label>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label text-muted small" data-i18n="alert_threshold">Ngưỡng báo động VN_AQI</label>
+                                    <input type="number" class="form-control w-50" value="150">
+                                </div>
+                                <button class="btn btn-success rounded-pill px-4 mt-2" data-i18n="save_changes">Lưu Cài Đặt</button>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% else %}
+        <div class="row justify-content-center mt-5 pt-5">
+            <div class="col-md-7 text-center">
+                <div class="card shadow-sm border-0 rounded-4 p-5 bg-light">
+                    <div class="mb-4">
+                        <i class="fas fa-lock text-secondary" style="font-size: 5rem;"></i>
+                    </div>
+                    <div class="mb-3" data-i18n="about_content_2"> 
+                        <h2 class="fw-bold text-dark mb-3">Bạn chưa đăng nhập!</h2>
+                        <p class="text-muted mb-4 fs-5">Vui lòng đăng nhập tài khoản hệ thống <strong>KnowYourAQI</strong> để sử dụng các tính năng thêm trạm, giám sát cảm biến và xem biểu đồ phân tích chi tiết.</p>
+                    </div>
+
+                    <div class="d-flex justify-content-center gap-3">
+                        <a href="/login" class="btn btn-primary rounded-pill px-4 py-2 fw-bold text-white">
+                            <i class="fas fa-sign-in-alt"></i> <span data-i18n="login_now">Đăng Nhập Ngay</span>
+                        </a>
+                        <a href="/register" class="btn btn-outline-success rounded-pill px-4 py-2 fw-bold">
+                            <i class="fas fa-user-plus"></i> <span data-i18n="register">Đăng Ký</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+    <script src="{{ url_for('static', filename='js/account.js') }}"></script>
+{% endblock %}

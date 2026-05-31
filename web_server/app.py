@@ -1,0 +1,668 @@
+import smtplib
+import time
+import requests
+import json
+import paho.mqtt.client as mqtt
+import threading 
+from flask import Flask, request, jsonify, render_template, redirect, url_for
+from flask_sqlalchemy import SQLAlchemy
+from datetime import datetime, timedelta
+from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
+from werkzeug.security import generate_password_hash, check_password_hash
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+from dotenv import load_dotenv
+import numpy as np
+import joblib
+from keras.models import load_model
+import random
+import os
+
+app = Flask(__name__)
+app.config['SQLALCHEMY_DATABASE_URI'] = 'postgresql://postgres:Giangd19e910@localhost:5432/knowyouraqi'
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SECRET_KEY'] = 'mot-chuoi-bi-mat-kho-doan-cho-knowyouraqi'
+
+
+# Tải mô hình LSTM và bộ scaler đã lưu từ file .h5 và .pkl
+try:
+    lstm_model = load_model('best_lstm_model.h5')
+    air_scaler = joblib.load('air_quality_scaler.pkl')
+    print("=== [KnowYourAQI] Tải thành công mô hình LSTM và Bộ Scaler! ===")
+except Exception as e:
+    print(f"=== [KnowYourAQI] CẢNH BÁO: Lỗi tải mô hình AI: {e} ===")
+
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = 'login'
+db = SQLAlchemy(app)
+
+
+basedir = os.path.abspath(os.path.dirname(__file__))  # 1. Tìm đường dẫn tuyệt đối của thư mục chứa file app.py này (thư mục web_server)
+env_path = os.path.join(basedir, 'email.env') # 2. Ghép tên thư mục đó với chữ '.env' để ép Python phải đọc đúng chỗ
+load_dotenv(env_path) # 3. Đánh thức file .env bằng đường dẫn đích danh vừa tạo
+load_dotenv() 
+
+# Sau đó mới lấy biến ra
+SENDER_EMAIL = os.getenv("EMAIL_USER")
+APP_PASSWORD = os.getenv("EMAIL_PASS")
+
+print(f"Debug: Đã lấy được email: {SENDER_EMAIL}") 
+
+
+# -- CẤU HÌNH GỬI EMAIL --
+app.config['MAIL_SERVER'] = 'smtp.gmail.com'
+app.config['MAIL_PORT'] = 587
+app.config['MAIL_USE_TLS'] = False
+app.config['MAIL_USE_SSL'] = True
+
+
+# Định nghĩa bảng dữ liệu (Table) bằng Class
+class SensorData(db.Model):
+    __tablename__ = 'data'
+    id = db.Column(db.Integer, primary_key=True)
+    timestamp = db.Column(db.String(50))
+    device_id = db.Column(db.String(50))
+    pm25 = db.Column(db.Float, nullable=True)
+    pm10 = db.Column(db.Float, nullable=True)
+    temp = db.Column(db.Float, nullable=True)
+    hum = db.Column(db.Float, nullable=True)
+    co2 = db.Column(db.Float, nullable=True)
+    aqi = db.Column(db.Float, nullable=True)
+    co = db.Column(db.Float, nullable=True)
+    no2 = db.Column(db.Float, nullable=True)
+    so2 = db.Column(db.Float, nullable=True)
+
+class Device(db.Model):
+    __tablename__ = 'devices'
+    id = db.Column(db.String(50), primary_key=True)
+    name = db.Column(db.String(100))                
+    status = db.Column(db.String(20)) 
+    last_active = db.Column(db.DateTime, default=datetime.now)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'))
+    lat = db.Column(db.Float, nullable=True) 
+    lng = db.Column(db.Float, nullable=True)
+
+class User(UserMixin, db.Model):
+    __tablename__ = 'users'
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(50), unique=True, nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False) # Lưu mật khẩu đã bị băm nát
+    role = db.Column(db.String(20), default='user') # Phân quyền: admin hoặc user
+    email = db.Column(db.String(100), unique=True, nullable=False) # Thêm trường email để gửi cảnh báo
+    OTP_code = db.Column(db.String(10), nullable=True) # Lưu mã OTP tạm thời cho việc reset mật khẩu
+    OTP_expire_time = db.Column(db.DateTime, nullable=True) # Thời gian hết hạn của mã OTP
+    OTP_attempts = db.Column(db.Integer, default=0) # Số lần thử nhập OTP sai
+
+# Dạy cho Login Manager cách tìm ra người dùng trong Database thông qua ID
+@login_manager.user_loader
+def load_user(user_id):
+    return User.query.get(int(user_id))              
+
+# Tạo bảng trong database nếu chưa có
+with app.app_context():
+    db.create_all()
+PUSHBULLET_TOKEN = "o.LXtyn401qJlmhZrLBemcQATSO9mq4ZhR"
+ALERT_THRESHOLD = 150
+ALERT_COOLDOWN = 120  
+last_alert_time = 0
+
+@app.route('/')
+def index():
+    if current_user.is_authenticated:
+        devices = Device.query.filter_by(user_id=current_user.id).all()
+    else:
+        devices = []
+    return render_template('index.html', devices=devices)
+
+@app.route('/quan-ly')
+def quan_ly_chung():
+    if current_user.is_authenticated:
+        devices = Device.query.filter_by(user_id=current_user.id).all()
+    else:
+        devices = []
+    return render_template('quan_ly_chung.html', devices=devices)
+
+
+@app.route('/quan-ly/<device_id>')
+@login_required
+def quan_ly(device_id):
+    device_= Device.query.get(device_id)
+
+    if not device_ or device_.user_id != current_user.id:
+        return "LỖI: Bạn không có quyền truy cập vào trạm đo này!", 403
+    station_name = device_.name if device_ else "Trạm Cảm Biến"
+    return render_template('quan_ly.html', device_id=device_id, station_name=station_name)
+
+
+
+@app.route('/canh-bao')
+@login_required
+def canh_bao():
+    # Gọi giao diện trang cảnh báo
+    return render_template('canh_bao.html')
+
+@app.route('/du-bao')
+@login_required
+def du_bao():
+    # Gọi giao diện trang dự báo
+    return render_template('du_bao.html')
+
+@app.route('/tai-khoan')
+def tai_khoan():
+    return render_template('tai_khoan.html')
+
+@app.route('/gioi-thieu')
+def gioi_thieu():
+    return render_template('gioi_thieu.html')
+
+@app.route('/login')
+def login():
+    return render_template('login.html')
+
+@app.route('/register')
+def register():
+    return render_template('register.html')
+
+@app.route('/forgot_password')
+def forgot_password():
+    return render_template('forgot_password.html')
+
+
+
+@app.route('/api/register', methods=['POST'])
+def api_register():
+    data = request.json
+    email = data.get('email').strip()
+    username = data.get('username').strip()
+    password = data.get('password').strip()
+
+    if User.query.filter_by(username=username).first():
+        return jsonify({"success": False, "message": "Tên đăng nhập đã tồn tại!"})
+
+    hashed_pw = generate_password_hash(password, method='pbkdf2:sha256')
+    new_user = User(email = email, username=username, password_hash=hashed_pw)
+    db.session.add(new_user)
+    db.session.commit()
+    
+    return jsonify({"success": True, "message": "Đăng ký thành công!"})
+
+@app.route('/api/login', methods=['POST'])
+def api_login():
+    data = request.json
+    username = data.get('username').strip()
+    password = data.get('password').strip()
+
+    # Tìm người dùng trong DB
+    user = User.query.filter_by(username=username).first()
+
+    # Kiểm tra mật khẩu (So sánh mật khẩu gõ vào với mã băm trong DB)
+    if user and check_password_hash(user.password_hash, password):
+        login_user(user)
+        return jsonify({"success": True})
+    else:
+        return jsonify({"success": False, "message": "Sai tên đăng nhập hoặc mật khẩu!"})
+    
+@app.route('/api/change_password', methods=['POST'])
+@login_required
+def change_password():
+    data = request.json
+    old_password = data.get('old_password')
+    new_password = data.get('new_password')
+
+    # 1. Kiểm tra mật khẩu cũ xem có khớp với trong Database không
+    if not check_password_hash(current_user.password_hash, old_password):
+        return jsonify({"success": False, "message": "Mật khẩu hiện tại không đúng!"})
+
+    # 2. Nếu đúng, tiến hành tạo mã băm (hash) cho mật khẩu mới
+    hashed_new_pw = generate_password_hash(new_password, method='pbkdf2:sha256')
+    
+    # 3. Lưu đè vào người dùng hiện tại
+    current_user.password_hash = hashed_new_pw
+    db.session.commit()
+    
+    return jsonify({"success": True, "message": "Đổi mật khẩu thành công!"})
+
+@app.route('/logout')
+@login_required # Chỉ người đã đăng nhập mới được đăng xuất
+def logout():
+    logout_user()
+    return redirect(url_for('index'))
+
+
+@app.route('/api/add_device', methods=['POST'])
+@login_required # Chỉ người đã đăng nhập mới được thêm trạm
+def add_device():
+    data = request.json
+    new_id = data.get('id').strip() 
+    new_name = data.get('name').strip()
+
+    existing_device = Device.query.get(new_id)
+    if existing_device:
+        # Nếu trạm đã tồn tại nhưng chưa có ai làm chủ (do MQTT tự động tạo)
+        if existing_device.user_id is None:
+            existing_device.name = new_name
+            existing_device.user_id = current_user.id # Chính thức nhận làm chủ
+            db.session.commit()
+            return jsonify({"success": True})
+        else:
+            return jsonify({"success": False, "message": "Trạm này đã được người khác đăng ký!"})
+
+    # Nếu trạm hoàn toàn mới, tạo mới và gắn chủ sở hữu
+    new_device = Device(id=new_id, name=new_name, status="offline", user_id=current_user.id)
+    db.session.add(new_device)
+    db.session.commit()
+    
+    return jsonify({"success": True})
+
+@app.route('/api/update_device_name', methods=['POST'])
+@login_required
+def update_device_name():
+    data = request.json
+    device = Device.query.get(data['id'])
+    if device.user_id != current_user.id: return jsonify({"success": False, "message": "Unauthorized"})
+    if device:
+        device.name = data['new_name']
+        db.session.commit()
+        return jsonify({"success": True})
+    return jsonify({"success": False, "message": "Device not found"})
+
+# API: Xóa thiết bị và toàn bộ dữ liệu của nó
+@app.route('/api/delete_device', methods=['POST'])
+@login_required
+def delete_device():
+    data = request.json
+    device_id = data.get('id')
+    
+    device = Device.query.get(device_id)
+    if device:
+        if device.user_id != current_user.id:
+            return jsonify({"success": False, "message": "Unauthorized"})
+        SensorData.query.filter_by(device_id=device_id).delete()
+
+        db.session.delete(device)
+        db.session.commit()
+        
+        return jsonify({"success": True})
+        
+    return jsonify({"success": False, "message": "Không tìm thấy thiết bị để xóa!"})
+
+# API: Trả về dữ liệu chi tiết của MỘT trạm cụ thể để vẽ biểu đồ
+@app.route('/api/data/<device_id>')
+@login_required
+def get_device_data(device_id):
+    device_ = Device.query.get(device_id)
+    if not device_ or device_.user_id != current_user.id:
+        return jsonify({"error": "Unauthorized"}), 403
+    # Lấy 50 điểm dữ liệu gần nhất của trạm này (để biểu đồ trải dài, không bị trôi quá nhanh)
+    data_points = SensorData.query.filter_by(device_id=device_id).order_by(SensorData.timestamp.desc()).limit(50).all()
+    
+    # Lật ngược mảng lại để vẽ từ cũ đến mới (từ trái qua phải)
+    data_points.reverse()
+
+    # Nhặt dữ liệu bỏ vào các danh sách (lists) riêng biệt
+    times = []
+    for d in data_points:
+        if d.timestamp and ' ' in d.timestamp:
+            times.append(d.timestamp.split(' ')[1]) # Cắt lấy phần giờ:phút:giây
+        else:
+            times.append(d.timestamp)
+    
+    pm25 = [d.pm25 for d in data_points]
+    pm10 = [d.pm10 for d in data_points]
+    co2 = [d.co2 for d in data_points]
+    temp = [d.temp for d in data_points]
+    hum = [d.hum for d in data_points]
+    aqi = [d.aqi for d in data_points]
+    co = [d.co for d in data_points]
+    no2 = [d.no2 for d in data_points]
+    so2 = [d.so2 for d in data_points]
+
+    # Trả về nguyên 1 cục JSON cho Javascript xử lý
+    return jsonify({
+        "labels": times,
+        "pm25": pm25,
+        "pm10": pm10,
+        "co2": co2,
+        "temp": temp,
+        "hum": hum,
+        "aqi": aqi,
+        "co": co,
+        "no2": no2,
+        "so2": so2
+    })
+
+@app.route('/api/get_statuses')
+def get_statuses():
+    devices = Device.query.filter_by(user_id=current_user.id).all()
+    status_dict = {}
+    for d in devices:
+        status_dict[d.id] = d.status 
+    return jsonify(status_dict)
+
+@app.route('/api/map_data')
+@login_required
+def map_data():
+    # Chỉ lấy các trạm thuộc sở hữu của user này
+    devices = Device.query.filter_by(user_id=current_user.id).all()
+    result = []
+    
+    for d in devices:
+        # Chỉ đẩy lên bản đồ những trạm ĐÃ CÓ tọa độ
+        if d.lat is not None and d.lng is not None:
+            result.append({
+                "id": d.id,
+                "name": d.name,
+                "lat": d.lat,
+                "lng": d.lng,
+                "status": d.status
+            })
+            
+    return jsonify(result)
+
+def generate_otp():
+    return str(random.randint(100000, 999999))
+
+def send_otp_email(to_email, otp_code):
+    msg = MIMEMultipart()
+    msg['subject'] = "Mã OTP Đổi Mật Khẩu KnowYourAQI"
+    msg['From'] = os.getenv('EMAIL_USER')
+    msg['To'] = to_email
+    body = f"Bạn đã yêu cầu đổi mật khẩu. Mã OTP của bạn là: {otp_code}\nMã này có hiệu lực trong 5 phút."
+    msg.attach(MIMEText(body, 'plain'))
+
+    try:
+        # Nhớ import os ở đầu file nhé
+        server = smtplib.SMTP('smtp.gmail.com', 587) # 587: Hard-code server của Google 
+        server.starttls()
+        
+
+        email_user = os.getenv('EMAIL_USER')
+        email_pass = os.getenv('EMAIL_PASS')
+
+        print(">>> KIỂM TRA BIẾN MÔI TRƯỜNG <<<")
+        print(f"User: {email_user}")
+        print(f"Pass: {email_pass}")
+        
+        
+        server.login(email_user, email_pass)
+        server.send_message(msg)
+        server.quit()
+        print(f"Đã gửi mã OTP đến {to_email}")
+        return True
+    except Exception as e:
+        print(f"Lỗi khi gửi email: {e}")
+        return False
+    
+
+@app.route('/api/request_password_reset', methods=['POST'])
+def request_OTP():
+    data = request.json
+    email = data.get('email','').strip()
+    user = User.query.filter_by(email=email).first(); # Kiểm tra Database có email này không
+    if user:
+        otp_code = generate_otp()
+        user.OTP_code = otp_code
+        user.OTP_expire_time = datetime.now() + timedelta(minutes=5)
+        db.session.commit()
+        
+        if send_otp_email(email, otp_code=otp_code):
+            return jsonify({"success": True, "message": "Mã OTP đã được gửi đến email của bạn!"})
+        else:
+            return jsonify({"success": False, "message": "Có lỗi xảy ra khi gửi email. Vui lòng thử lại sau!"})
+    return jsonify({"success": False, "message": "Email này không tồn tại!"})
+
+
+@app.route ('/api/reset_password', methods=['POST'])
+def reset_password():
+    data = request.json
+    email = data.get('email','').strip()
+    otp_code = data.get('otp_code','').strip()
+    new_password = data.get('new_password','').strip()
+    user = User.query.filter_by(email=email).first()
+    
+    if user: 
+        if user.OTP_code is None:
+            return jsonify({"success": False, "message": "Bạn chưa yêu cầu gửi mã OTP!"})
+            
+        if user.OTP_code != otp_code:
+            return jsonify({"success": False, "message": "Mã OTP không đúng!"})
+            
+        if datetime.now() > user.OTP_expire_time:
+            return jsonify({"success": False, "message": "Mã OTP đã hết hạn! Vui lòng yêu cầu mã mới."})
+        user.password_hash = generate_password_hash(new_password, method='pbkdf2:sha256')
+        user.OTP_code = None
+        user.OTP_expire_time = None
+        db.session.commit()
+        return jsonify({"success": True, "message": "Mật khẩu đã được reset thành công!"})
+    return jsonify ({"success": False, "message": "Đã có lỗi xảy ra!"})
+
+def predict_next_3_hours(past_24h_data):
+    """
+    Hàm xử lý dự báo từ mảng dữ liệu thô lịch sử
+    past_24h_data: Mảng numpy hoặc list kích thước (24, 5) 
+                   Thứ tự cột bắt buộc: [PM25, PM10, CO, Temperature, Relative Humidity]
+    """
+    # 1. Chuẩn hóa dữ liệu đầu vào về dải [0, 1] sử dụng scaler đã train
+    scaled_input = air_scaler.transform(past_24h_data)
+    
+    # 2. Định hình lại ma trận về cấu trúc 3D (1 mẫu, 24 giờ, 5 đặc trưng) để đưa vào mạng LSTM
+    lstm_input = np.reshape(scaled_input, (1, 24, 5))
+    
+    # 3. Chạy suy diễn để lấy kết quả dự báo đã chuẩn hóa cho 3 giờ tiếp theo
+    scaled_prediction = lstm_model.predict(lstm_input)
+    
+    # 4. Giải chuẩn hóa (Inverse Transform) để đưa giá trị về đơn vị gốc (µg/m³)
+    # Tạo ma trận tạm thời 5 cột phục vụ giải scale giống như lúc train
+    dummy_matrix = np.zeros((3, 5))
+    dummy_matrix[:, 0] = scaled_prediction[0] # Đưa 3 giá trị dự báo vào cột PM25 (cột chỉ mục 0)
+    
+    rescaled_result = air_scaler.inverse_transform(dummy_matrix)
+    
+    # Trả về mảng chứa 3 giá trị dự báo thực tế cho T+1, T+2, T+3
+    return rescaled_result[:, 0].tolist()
+
+
+MQTT_BROKER = "127.0.0.1" 
+MQTT_PORT = 1883
+MQTT_TOPIC = "hust/knowyouraqi/data"
+
+def on_connect(client, userdata, flags, rc):
+    print("Đã kết nối tới trạm MQTT với mã: " + str(rc))
+    client.subscribe("hust/knowyouraqi/+/data")
+
+def on_message(client, userdata, msg):
+    global last_alert_time
+    try:
+        payload = msg.payload.decode('utf-8')
+        data = json.loads(payload)
+
+        current_topic = msg.topic
+        device_id_from_mqtt = current_topic.split('/')[2]
+
+        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        aqi_val = float(data.get('aqi', 0))
+
+        # Lưu vào PostgreSQL bằng SQLAlchemy
+        with app.app_context():
+            # Tìm thiết bị trong DB
+            device = Device.query.get(device_id_from_mqtt)
+            
+            # Lấy tọa độ từ gói tin MQTT (nếu có)
+            new_lat = data.get('lat')
+            new_lng = data.get('lng')
+
+            if not device:
+                # TRƯỜNG HỢP 1: Trạm hoàn toàn mới, lần đầu kết nối
+                print(f"Thiết bị: {device_id_from_mqtt} chưa tồn tại, tự động thêm mới.")
+                new_device = Device(
+                    id=device_id_from_mqtt, 
+                    name=f"Trạm mới {device_id_from_mqtt}", 
+                    status="online",
+                    lat=new_lat,
+                    lng=new_lng,
+                    user_id=None 
+                )
+                db.session.add(new_device)
+            else:
+                # TRƯỜNG HỢP 2: Trạm đã có trong DB rồi, giờ cập nhật trạng thái và vị trí mới
+                device.status = "online"
+                device.last_active = datetime.now()
+                
+                # Cập nhật tọa độ di động liên tục nếu gói tin MQTT có gửi lên
+                if new_lat is not None and new_lng is not None:
+                    device.lat = new_lat
+                    device.lng = new_lng
+
+            new_record = SensorData(
+                device_id=device_id_from_mqtt,
+                timestamp=timestamp,
+                pm25=data.get('pm25'), 
+                pm10=data.get('pm10'),
+                temp=data.get('temp'),
+                hum=data.get('hum'),
+                co2=data.get('co2'),
+                aqi=data.get('aqi'),
+                co=data.get('co'),
+                no2=data.get('no2'),
+                so2=data.get('so2')
+            )
+            db.session.add(new_record)
+            db.session.commit()
+            print(f"Đã lưu DB Postgres: {timestamp} | AQI: {aqi_val}")
+
+        # 3. Logic cảnh báo Pushbullet
+        current_time = time.time()
+        if aqi_val > ALERT_THRESHOLD and (current_time - last_alert_time) > ALERT_COOLDOWN:
+            msg_text = f"CẢNH BÁO Ô NHIỄM!\nChỉ số VN_AQI hiện tại là {aqi_val:.1f} (Vượt ngưỡng {ALERT_THRESHOLD}).\nThời gian: {timestamp}"
+            requests.post('https://api.pushbullet.com/v2/pushes',
+                          headers={'Access-Token': PUSHBULLET_TOKEN},
+                          json={'type': 'note', 'title': 'Hệ thống Cảnh báo', 'body': msg_text})
+            last_alert_time = current_time
+
+    except Exception as e:
+        print("Lỗi khi xử lý gói tin MQTT:", e)
+
+# Khởi tạo thợ săn MQTT
+mqtt_client = mqtt.Client()
+mqtt_client.on_connect = on_connect
+mqtt_client.on_message = on_message
+
+
+
+@app.route('/api/get_json/<device_id>')
+def get_json(device_id):
+    # Lấy 20 bản ghi mới nhất và sắp xếp giảm dần
+    records = SensorData.query.filter_by(device_id=device_id).order_by(SensorData.id.desc()).limit(20).all()
+
+    if not records: 
+        return jsonify({})
+
+    records.reverse()
+    
+    return jsonify({
+        'labels': [r.timestamp.split(' ')[1] for r in records],
+        'pm25_list': [r.pm25 for r in records],
+        'pm10_list': [r.pm10 for r in records],
+        'co2_list': [r.co2 for r in records],
+        'temp_list': [r.temp for r in records],
+        'hum_list': [r.hum for r in records],
+        'aqi_list': [r.aqi for r in records],
+        'current': {
+            'pm25': records[-1].pm25,
+            'pm10': records[-1].pm10,
+            'co2': records[-1].co2,
+            'temp': records[-1].temp,
+            'hum': records[-1].hum,
+            'aqi': records[-1].aqi
+        }
+    })
+
+def check_offline_devices():
+    while True:
+        time.sleep(10) 
+
+        with app.app_context():
+            now = datetime.now()
+            devices = Device.query.all()
+            for device in devices:
+                if device.status == 'online' and device.last_active:
+                    if now - device.last_active > timedelta(seconds=30):
+                        device.status = 'offline'
+                        print(f"[CẢNH BÁO] Trạm {device.id} đã mất kết nối!")
+            db.session.commit()
+
+@app.route('/api/predict-aqi', methods=['GET'])
+def get_aqi_prediction():
+    try:
+        # BƯỚC 1: Truy vấn 24 bản ghi gần đây nhất từ cơ sở dữ liệu PostgreSQL
+        
+        # (Dòng giả lập dữ liệu mẫu để bạn chạy test thử nghiệm khi chưa kết nối DB)
+        past_data = np.random.uniform(15, 80, (24, 5))
+        
+        if len(past_data) < 24:
+            return jsonify({"status": "error", "message": "Chưa đủ dữ liệu 24 giờ lịch sử để đưa ra dự báo"}), 400
+            
+        # BƯỚC 2: Gọi hàm dự báo AI
+        forecast_results = predict_next_3_hours(past_data)
+        
+        # BƯỚC 3: Trả kết quả JSON về cho giao diện Web hiển thị lên đồ thị
+        return jsonify({
+            "status": "success",
+            "parameter": "PM2.5",
+            "unit": "µg/m³",
+            "predictions": {
+                "hour_1": round(forecast_results[0], 2),
+                "hour_2": round(forecast_results[1], 2),
+                "hour_3": round(forecast_results[2], 2)
+            }
+        })
+    except Exception as e:
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+@app.route('/du-bao/<device_id>')
+def forecast_detail(device_id):
+
+    station_name = "Thiết bị 1" 
+    
+    return render_template('du_bao.html', device_id=device_id, station_name=station_name)
+
+@app.route('/api/weather-forecast', methods=['GET'])
+def get_weather_forecast():
+    try:
+        # Thay bằng API Key thật của bạn
+        API_KEY = "e6a83812c0fc5544a6f250b64dd37441"
+        
+        # Tọa độ mặc định (Hà Nội)
+        lat = 21.0285
+        lon = 105.8542
+        
+        # Gọi API dự báo thời tiết (units=metric để lấy độ C, lang=vi để lấy tiếng Việt)
+        url = f"https://api.openweathermap.org/data/2.5/forecast?lat={lat}&lon={lon}&appid={API_KEY}&units=metric&lang=vi"
+        
+        response = requests.get(url)
+        data = response.json()
+        
+        if response.status_code != 200:
+            return jsonify({"status": "error", "message": "Không thể lấy dữ liệu thời tiết"}), 500
+
+        # OpenWeatherMap trả về dự báo mỗi 3 giờ một lần. 
+        # Ta lấy luôn phần tử đầu tiên (gần nhất) làm đại diện cho 3 giờ tới
+        next_forecast = data['list'][0]
+        
+        return jsonify({
+            "status": "success",
+            "temperature": round(next_forecast['main']['temp'], 1),
+            "humidity": next_forecast['main']['humidity'],
+            "description": next_forecast['weather'][0]['description']
+        })
+        
+    except Exception as e:
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+if __name__ == '__main__':
+    mqtt_client.connect(MQTT_BROKER, MQTT_PORT, 60)
+    mqtt_client.loop_start()
+    watchdog_thread = threading.Thread(target=check_offline_devices, daemon=True)
+    watchdog_thread.start()
+    app.run(host='0.0.0.0', port=5000, debug=True, use_reloader=False)

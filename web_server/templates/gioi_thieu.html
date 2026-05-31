@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}KnowYourAQI - Giới thiệu{% endblock %}
+
+{% block content %}
+    <div class="container mt-5">
+        <div class="row">
+            
+            <div class="col-lg-8 mb-4">
+                <div class="card shadow-sm border-0 rounded-4 h-100 p-4 bg-white">
+                    <h2 class="fw-bold text-success mb-3" data-i18n="welcome_title">KnowYourAQI</h2>
+                    <p class="fs-5 text-muted fw-bold" data-i18n="introduction">Hệ thống Quản lý và Giám sát Chất lượng Không khí theo thời gian thực</p>
+                    <hr>
+                    <div class="lh-lg" data-i18n="about_content">
+                        <p><strong>KnowYourAQI</strong> là hệ thống thu thập và cảnh báo sớm các chỉ số môi trường như nồng độ bụi mịn PM2.5, PM10, Nhiệt độ và Độ ẩm và một số chất ô nhiễm khác.</p>
+                        <p>Dữ liệu từ các thiết bị đo sẽ được đồng bộ liên tục qua MQTT và phân tích thành các biểu đồ trực quan.</p> 
+                        <p>Sinh viên thực hiện: <strong>Ngô Hữu Trường Giang (MSSV: 20216414)</strong>.</p>
+                        <p>Đây là đồ án tốt nghiệp thuộc ngành PFIEV Tin học Công nghiệp và Tự động hóa - Đại học Bách Khoa Hà Nội - HUST.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-4 mb-4">
+                <div class="card shadow-sm border-0 rounded-4 h-100 p-4">
+                    <h4 class="fw-bold mb-4 text-primary" data-i18n="how_it_works">Các chức năng chính:</h4>
+                    <ul class="list-unstyled">
+                        <li class="mb-2"><i class="fas fa-check-circle text-success me-2"></i><span data-i18n="check_1"> Giám sát thời gian thực các chỉ số không khí</span></li>
+                        <li class="mb-2"><i class="fas fa-check-circle text-success me-2"></i><span data-i18n="check_2"> Cảnh báo sớm khi chất lượng không khí xấu</span></li>
+                        <li class="mb-2"><i class="fas fa-check-circle text-success me-2"></i><span data-i18n="check_3"> Xem lịch sử dữ liệu và xu hướng ô nhiễm không khí</span></li>
+                        <li class="mb-2"><i class="fas fa-check-circle text-success me-2"></i><span data-i18n="check_4"> Quản lý trạm đo và thiết bị cá nhân</span></li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+
+{% endblock %}

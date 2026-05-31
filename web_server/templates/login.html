@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-5">
+            <div class="card shadow-sm border-0 rounded-4 p-4">
+                <div class="text-center mb-4">
+                    <i class="fas fa-sign-in-alt text-primary" style="font-size: 3rem;"></i>
+                    <h3 class="fw-bold mt-3" style="font-family: 'iCielCadena', sans-serif; color: #0d6efd;" data-i18n="nav_login">Đăng Nhập</h3>
+                </div>
+
+                <div id="loginError" class="alert alert-danger d-none small py-2"></div>
+
+                <div class="mb-3">
+                    <label class="form-label text-muted small" data-i18n="login_username">Tên đăng nhập</label>
+                    <input type="text" id="loginUsername" class="form-control rounded-pill px-3" data-i18n="login_username" placeholder="Tên đăng nhập" autocomplete="off" onkeypress="checkLoginEnter(event)">
+                </div>
+                
+                <div class="mb-4">
+                    <label class="form-label text-muted small" data-i18n="login_password">Mật khẩu</label>
+                    <input type="password" id="loginPassword" class="form-control rounded-pill px-3" data-i18n="login_password" placeholder="Mật khẩu" onkeypress="checkLoginEnter(event)">
+                </div>
+
+                <button class="btn btn-primary w-100 rounded-pill fw-bold" onclick="loginUser()" data-i18n="nav_login">ĐĂNG NHẬP</button>
+                
+                <div class="text-center mt-3 small">
+                    <a href="/forgot_password" class="text-decoration-none fw-bold" data-i18n="forgot_password"></a>  
+                </div>
+                <div class="text-center mt-3 small">
+                    <span data-i18n="no_account">Chưa có tài khoản?</span> <a href="/register" class="text-decoration-none fw-bold" data-i18n="register"><span data-i18n="register">Đăng ký</span></a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/account.js') }}"></script>
+
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-5">
+            <div class="card shadow-sm border-0 rounded-4 p-4">
+                <div class="text-center mb-4">
+                    <i class="fas fa-user-plus text-success" style="font-size: 3rem;"></i>
+                    <h3 class="fw-bold mt-3" style="font-family: 'iCielCadena', sans-serif; color: #198754;">Đăng Ký Tài Khoản</h3>
+                </div>
+
+                <div id="registerError" class="alert alert-danger d-none small py-2"></div>
+                
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Email</label>
+                    <input type="email" id="regEmail" name="email" class="form-control rounded-pill px-3" required placeholder="Nhập email" onkeypress="checkRegEnter(event)">
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label text-muted small">Tên đăng nhập</label>
+                    <input type="text" id="regUsername" class="form-control rounded-pill px-3" placeholder="Nhập tên đăng nhập" autocomplete="off" onkeypress="checkRegEnter(event)">
+                </div>
+                
+                <div class="mb-3">
+                    <label class="form-label text-muted small">Mật khẩu</label>
+                    <input type="password" id="regPassword" class="form-control rounded-pill px-3" placeholder="Nhập mật khẩu" onkeypress="checkRegEnter(event)">
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label text-muted small">Xác nhận mật khẩu</label>
+                    <input type="password" id="regConfirm" class="form-control rounded-pill px-3" placeholder="Nhập lại mật khẩu" onkeypress="checkRegEnter(event)">
+                </div>
+
+                <button class="btn btn-success w-100 rounded-pill fw-bold" onclick="registerUser()">ĐĂNG KÝ NGAY</button>
+                
+                <div class="text-center mt-3 small">
+                    Đã có tài khoản? <a href="/login" class="text-decoration-none text-success fw-bold">Đăng nhập tại đây</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="{{ url_for('static', filename='js/account.js') }}"></script>       
+{% endblock %}

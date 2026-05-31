@@ -1,0 +1,89 @@
+{% extends 'base.html' %}
+{% block title %}KnowYourAQI - Phân tích Dự báo AI{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex align-items-center mb-4">
+        <a href="/quan_ly/{{ device_id }}" class="btn btn-outline-secondary me-3"><i class="fas fa-arrow-left"></i> Quay lại</a>
+        <h3 class="fw-bold mb-0" style="font-family: 'iCielCadena', sans-serif;">
+            Phân tích Dự báo AI: <span class="text-primary">{{ station_name }}</span>
+        </h3>
+    </div>
+
+    <div class="card shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-white">
+            <h5 class="fw-bold text-primary mb-0"><i class="fas fa-robot"></i> Dự báo (Nồng độ PM2.5)</h5>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered text-center align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Mốc thời gian</th>
+                            <th>Nồng độ PM2.5 (µg/m³)</th>
+                            <th>Đánh giá rủi ro</th>
+                        </tr>
+                    </thead>
+                    <tbody id="detail-forecast-table">
+                        <tr><td colspan="3">Đang dùng AI tính toán...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm rounded-4 mb-4">
+        <div class="card-body" style="min-height: 400px;">
+            <canvas id="forecastChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        fetch(`/api/predict-aqi?device_id={{ device_id }}`)
+            .then(res => res.json())
+            .then(data => {
+                if(data.status === 'success') {
+                    let pm1 = data.predictions.hour_1;
+                    let pm2 = data.predictions.hour_2;
+                    let pm3 = data.predictions.hour_3;
+                    
+                    // 1. Đổ dữ liệu vào bảng
+                    let getRisk = (pm) => {
+                        if (pm <= 12) return '<span class="badge bg-success">Tốt</span>';
+                        if (pm <= 35.4) return '<span class="badge bg-warning text-dark">Trung bình</span>';
+                        if (pm <= 55.4) return '<span class="badge bg-orange">Kém</span>';
+                        return '<span class="badge bg-danger">Xấu</span>';
+                    };
+                    
+                    document.getElementById('detail-forecast-table').innerHTML = `
+                        <tr><td>Giờ thứ 1</td><td class="fw-bold">${pm1}</td><td>${getRisk(pm1)}</td></tr>
+                        <tr><td>Giờ thứ 2</td><td class="fw-bold">${pm2}</td><td>${getRisk(pm2)}</td></tr>
+                        <tr><td>Giờ thứ 3</td><td class="fw-bold">${pm3}</td><td>${getRisk(pm3)}</td></tr>
+                    `;
+
+                    // 2. Vẽ biểu đồ đường
+                    const ctx = document.getElementById('forecastChart').getContext('2d');
+                    new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: ['Giờ thứ 1', 'Giờ thứ 2', 'Giờ thứ 3'],
+                            datasets: [{
+                                label: 'Dự báo PM2.5 (µg/m³)',
+                                data: [pm1, pm2, pm3],
+                                borderColor: 'rgba(220, 53, 69, 1)',
+                                backgroundColor: 'rgba(220, 53, 69, 0.2)',
+                                borderWidth: 3,
+                                fill: true,
+                                tension: 0.4 // Làm cong đường đồ thị cho đẹp
+                            }]
+                        },
+                        options: { responsive: true, maintainAspectRatio: false }
+                    });
+                }
+            });
+    });
+</script>
+{% endblock %}

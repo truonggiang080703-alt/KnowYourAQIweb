@@ -1,0 +1,152 @@
+{% extends 'base.html' %}
+{% block title %}KnowYourAQI - Quản lý thiết bị{% endblock %}
+{% block content %}
+<div class="container mt-4">
+    <h3 class="fw-bold mb-4" style="font-family: 'iCielCadena', sans-serif;">
+        Trạm: <span class="text-primary" data-i18n="device"> {{ station_name }} </span>
+    </h3>
+
+    <div class="row justify-content-center mb-4">
+        <div class="col-md-6 text-center">
+            <div class="card p-4 aqi-card shadow rounded-4" id="aqi-container">
+                <h4 class="fw-bold text-secondary" data-i18n="aqi_title">CHỈ SỐ VN_AQI</h4>
+                <h1 class="display-1 fw-bold" id="current-aqi">--</h1>
+                <h5 id="aqi-text" class="text-muted" data-i18n="updating">Đang cập nhật...</h5>
+            </div>
+        </div>
+    </div>
+
+    <div class="row justify-content-center mb-4">
+        <div class="col-md-8">
+            <div class="card shadow-sm rounded-4 border-0" style="background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fw-bold mb-0 text-primary">
+                            <i class="fas fa-magic"></i> Dự báo 3 giờ tới
+                        </h5>
+                        <a href="/du-bao/{{ device_id }}" class="btn btn-sm btn-outline-primary rounded-pill fw-bold">
+                            Xem chi tiết <i class="fas fa-arrow-right ms-1"></i>
+                        </a>
+                    </div>
+                    
+                    <div class="row text-center" id="short-forecast-container">
+                        <div class="col-4 border-end">
+                            <p class="text-muted mb-1" id="time-h1">Giờ tới</p>
+                            <h2 class="fw-bold mb-0" id="forecast-aqi-1">--</h2>
+                            <small class="text-secondary"><span id="forecast-temp-1">--</span> °C</small>
+                        </div>
+                        <div class="col-4 border-end">
+                            <p class="text-muted mb-1" id="time-h2">+2 Giờ</p>
+                            <h2 class="fw-bold mb-0" id="forecast-aqi-2">--</h2>
+                            <small class="text-secondary"><span id="forecast-temp-2">--</span> °C</small>
+                        </div>
+                        <div class="col-4">
+                            <p class="text-muted mb-1" id="time-h3">+3 Giờ</p>
+                            <h2 class="fw-bold mb-0" id="forecast-aqi-3">--</h2>
+                            <small class="text-secondary"><span id="forecast-temp-3">--</span> °C</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-4 text-center">
+        <div class="col-md-3 col-6 mb-3 d-none" id="card-pm25">
+            <div class="card p-3 shadow-sm rounded-4 h-100">
+                <h6 class="text-muted" data-i18n="pm25">PM2.5 (µg/m³)</h6>
+                <h3 class="fw-bold text-danger" id="current-pm25">--</h3>
+            </div>
+        </div>
+        <div class="col-md-3 col-6 mb-3 d-none" id="card-pm10">
+            <div class="card p-3 shadow-sm rounded-4 h-100">
+                <h6 class="text-muted" data-i18n="pm10">PM10 (µg/m³)</h6>
+                <h3 class="fw-bold text-warning" id="current-pm10">--</h3>
+            </div>
+        </div>
+        <div class="col-md-3 col-6 mb-3 d-none" id="card-temp">
+            <div class="card p-3 shadow-sm rounded-4 h-100">
+                <h6 class="text-muted" data-i18n="temp">Nhiệt độ (°C)</h6> 
+                <h3 class="fw-bold text-info" id="current-temp">--</h3>
+            </div>
+        </div>
+        <div class="col-md-3 col-6 mb-3 d-none" id="card-hum">
+            <div class="card p-3 shadow-sm rounded-4 h-100">
+                <h6 class="text-muted" data-i18n="hum">Độ ẩm (%)</h6>
+                <h3 class="fw-bold text-primary" id="current-hum">--</h3>
+            </div>
+        </div>
+        <div class="col-md-12 col-12 mb-3 d-none" id="card-co2">
+             <div class="card p-3 shadow-sm rounded-4 h-100">
+                 <h6 class="text-muted" data-i18n="co2">CO2 (ppm)</h6>
+                 <h3 class="fw-bold text-success" id="current-co2">--</h3>
+             </div>
+        </div>
+        <!-- Thẻ CO (Mặc định ẩn) -->
+        <div class="col-md-3 col-6 mb-3 d-none" id="card-co">
+            <div class="card p-3 shadow-sm rounded-4 h-100">
+                <h6 class="text-muted" data-i18n="co">Khí CO (ppm)</h6>
+                <h3 class="fw-bold text-secondary" id="current-co">--</h3>
+            </div>
+        </div>
+
+        <!-- Thẻ NO2 (Mặc định ẩn) -->
+        <div class="col-md-3 col-6 mb-3 d-none" id="card-no2">
+            <div class="card p-3 shadow-sm rounded-4 h-100">
+                <h6 class="text-muted" data-i18n="no2">Khí NO2 (ppm)</h6>
+                <h3 class="fw-bold text-dark" id="current-no2">--</h3>
+            </div>
+        </div>
+
+        <!-- Thẻ SO2 (Mặc định ẩn) -->
+        <div class="col-md-3 col-6 mb-3 d-none" id="card-so2">
+            <div class="card p-3 shadow-sm rounded-4 h-100">
+                <h6 class="text-muted" data-i18n="so2">Khí SO2 (ppm)</h6>
+                <h3 class="fw-bold text-info" id="current-so2">--</h3>
+            </div>
+        </div>
+    </div>
+
+    <h4 class="fw-bold text-success mb-3" data-i18n="graphic">Biểu đồ diễn biến môi trường</h4>
+    <div class="row mb-5">
+        <div class="col-md-6 mb-4 d-none" id="chart-container-pm25"> 
+            <div class="card p-3 shadow-sm rounded-4 h-100" style="min-height: 300px;">
+                <canvas id="pm25Chart"></canvas>
+            </div>
+        </div>
+        <div class="col-md-6 mb-4 d-none" id="chart-container-pm10">
+            <div class="card p-3 shadow-sm rounded-4 h-100" style="min-height: 300px;">
+                <canvas id="pm10Chart"></canvas>
+            </div>
+        </div>
+        <div class="col-md-6 mb-4 d-none" id="chart-container-temp-hum">
+            <div class="card p-3 shadow-sm rounded-4 h-100" style="min-height: 300px;">
+                <canvas id="tempHumChart"></canvas>
+            </div>
+        </div>
+        <div class="col-md-6 mb-4 d-none" id="chart-container-co2">
+             <div class="card p-3 shadow-sm rounded-4 h-100" style="min-height: 300px;">
+                 <canvas id="co2Chart"></canvas>
+             </div>
+        </div> 
+        <div class="col-md-6 mb-4 d-none" id="chart-container-co">
+            <div class="card p-3 shadow-sm rounded-4 h-100" style="min-height: 300px;">
+                <canvas id="coChart"></canvas>
+            </div>
+        </div>
+        <div class="col-md-6 mb-4 d-none" id="chart-container-no2">
+            <div class="card p-3 shadow-sm rounded-4 h-100" style="min-height: 300px;">
+                <canvas id="no2Chart"></canvas>
+            </div>
+        </div>
+        <div class="col-md-6 mb-4 d-none" id="chart-container-so2">
+            <div class="card p-3 shadow-sm rounded-4 h-100" style="min-height: 300px;">
+                <canvas id="so2Chart"></canvas>
+            </div>
+        </div>   
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% endblock %}

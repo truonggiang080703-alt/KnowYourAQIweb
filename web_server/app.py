@@ -19,7 +19,7 @@ import random
 import os
 
 app = Flask(__name__)
-app.config['SQLALCHEMY_DATABASE_URI'] = 'postgresql://postgres:Giangd19e910@localhost:5432/knowyouraqi'
+app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', 'postgresql://postgres:Giangd19e910@localhost:5432/knowyouraqi')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SECRET_KEY'] = 'mot-chuoi-bi-mat-kho-doan-cho-knowyouraqi'
 

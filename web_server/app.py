@@ -494,7 +494,7 @@ MQTT_BROKER = "4be6f70b9838403cb310e592835d38af.s1.eu.hivemq.cloud" # Địa ch�
 MQTT_PORT = 8883 # BẮT BUỘC là 8883 (Cổng mã hóa TLS)
 MQTT_USERNAME = "knowyouraqi_device" # Tên đăng nhập
 MQTT_PASSWORD = "Giang@d19e910"
-MQTT_TOPIC = "knowyouraqi/sensors" # Tên kênh liên lạc
+MQTT_TOPIC = "hust/knowyouraqi/data" # Tên kênh liên lạc
 
 def on_connect(client, userdata, flags, rc):
     if rc == 0:

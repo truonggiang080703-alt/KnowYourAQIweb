@@ -631,18 +631,48 @@ def check_offline_devices():
 @app.route('/api/predict-aqi', methods=['GET'])
 def get_aqi_prediction():
     try:
-        # BƯỚC 1: Truy vấn 24 bản ghi gần đây nhất từ cơ sở dữ liệu PostgreSQL
+        # 1. Lấy mã trạm từ URL (Ví dụ web gọi: /api/predict-aqi?device_id=FAKE_001)
+        # Nếu web không truyền mã trạm lên, ta mặc định lấy của FAKE_001
+        device_id = request.args.get('device_id', 'FAKE_001')
+
+        # 2. XÓA DÒNG CODE FAKE ĐI, bắt đầu truy vấn 24 bản ghi gần nhất từ DB thật
+        records = SensorData.query.filter_by(device_id=device_id).order_by(SensorData.timestamp.desc()).limit(24).all()
         
-        # (Dòng giả lập dữ liệu mẫu để bạn chạy test thử nghiệm khi chưa kết nối DB)
-        past_data = np.random.uniform(15, 80, (24, 5))
-        
-        if len(past_data) < 24:
-            return jsonify({"status": "error", "message": "Chưa đủ dữ liệu 24 giờ lịch sử để đưa ra dự báo"}), 400
+        # Lật ngược mảng lại để đúng thứ tự thời gian (từ cũ đến mới)
+        records.reverse()
+
+        # 3. Xây dựng mảng 5 cột chuẩn xác: [PM25, PM10, CO, Temp, Hum]
+        past_data = []
+        for r in records:
+            # Sửa lỗi lệch dữ liệu: Tạm thời lấy CO2 chia 100 để giả lập CO (hoặc gán = 0)
+            co_value = r.co if r.co is not None else (r.co2 / 100 if r.co2 else 0.0)
             
-        # BƯỚC 2: Gọi hàm dự báo AI
-        forecast_results = predict_next_3_hours(past_data)
+            past_data.append([
+                r.pm25 if r.pm25 else 0,
+                r.pm10 if r.pm10 else 0,
+                co_value,
+                r.temp if r.temp else 0,
+                r.hum if r.hum else 0
+            ])
+
+        # 4. Kỹ thuật "Nhân bản" (Padding) để trị dứt điểm bệnh Cold Start
+        if len(past_data) > 0 and len(past_data) < 24:
+            missing_rows = 24 - len(past_data)
+            first_row = past_data[0]
+            # Copy dòng cũ nhất đắp lên trên cùng cho đủ 24 dòng
+            past_data = [first_row] * missing_rows + past_data
+            
+        elif len(past_data) == 0:
+            # Báo lỗi khéo léo để web không bị sập
+            return jsonify({"status": "error", "message": f"Chưa có dữ liệu lịch sử của trạm {device_id}"}), 400
+
+        # Ép kiểu dữ liệu về Numpy Array 
+        past_24h_array = np.array(past_data)
         
-        # BƯỚC 3: Trả kết quả JSON về cho giao diện Web hiển thị lên đồ thị
+        # 5. Gọi hàm dự báo AI (đã dùng TFLite siêu nhẹ)
+        forecast_results = predict_next_3_hours(past_24h_array)
+        
+        # 6. Trả kết quả JSON về cho giao diện Web hiển thị lên đồ thị
         return jsonify({
             "status": "success",
             "parameter": "PM2.5",

@@ -14,9 +14,16 @@ from email.mime.multipart import MIMEMultipart
 from dotenv import load_dotenv
 import numpy as np
 import joblib
-from keras.models import load_model
 import random
 import os
+try:
+    # Cố gắng gọi bản siêu nhẹ (Sẽ chạy thành công khi lên máy chủ Render)
+    import tflite_runtime.interpreter as tflite
+    print("Đang chạy AI bằng TFLite siêu nhẹ!")
+except ImportError:
+    # Nếu thất bại (Lúc bạn chạy Test dưới máy tính Windows), gọi thẳng TensorFlow gốc
+    import tensorflow.lite as tflite
+    print("Đang chạy AI bằng TensorFlow gốc trên Local!")
 
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', 'postgresql://postgres:Giangd19e910@localhost:5432/knowyouraqi')
@@ -26,7 +33,13 @@ app.config['SECRET_KEY'] = 'mot-chuoi-bi-mat-kho-doan-cho-knowyouraqi'
 
 # Tải mô hình LSTM và bộ scaler đã lưu từ file .h5 và .pkl
 try:
-    lstm_model = load_model('best_lstm_model.h5')
+    # Tải mô hình TFLite siêu nhẹ
+    interpreter = tflite.Interpreter(model_path="model.tflite")
+    interpreter.allocate_tensors()
+
+    # Lấy "bản đồ" đầu vào và đầu ra của mô hình
+    input_details = interpreter.get_input_details()
+    output_details = interpreter.get_output_details()
     air_scaler = joblib.load('air_quality_scaler.pkl')
     print("=== [KnowYourAQI] Tải thành công mô hình LSTM và Bộ Scaler! ===")
 except Exception as e:
@@ -449,19 +462,30 @@ def predict_next_3_hours(past_24h_data):
     # 2. Định hình lại ma trận về cấu trúc 3D (1 mẫu, 24 giờ, 5 đặc trưng) để đưa vào mạng LSTM
     lstm_input = np.reshape(scaled_input, (1, 24, 5))
     
-    # 3. Chạy suy diễn để lấy kết quả dự báo đã chuẩn hóa cho 3 giờ tiếp theo
-    scaled_prediction = lstm_model.predict(lstm_input)
+    # 3. Chạy TFLite dự đoán
+    # Ép biến lstm_input thành kiểu float32 chuẩn của TFLite
+    input_data = np.array(lstm_input, dtype=np.float32)
+
+    # Bơm dữ liệu vào mạng AI
+    interpreter.set_tensor(input_details[0]['index'], input_data)
+
+    # Bấm nút cho AI suy luận
+    interpreter.invoke()
+
+    # Lấy mảng kết quả dự đoán ra (Biến này thay thế hoàn toàn cho scaled_prediction cũ)
+    prediction_array = interpreter.get_tensor(output_details[0]['index'])
     
     # 4. Giải chuẩn hóa (Inverse Transform) để đưa giá trị về đơn vị gốc (µg/m³)
-    # Tạo ma trận tạm thời 5 cột phục vụ giải scale giống như lúc train
+    # Tạo ma trận tạm thời 5 cột phục vụ giải scale
     dummy_matrix = np.zeros((3, 5))
-    dummy_matrix[:, 0] = scaled_prediction[0] # Đưa 3 giá trị dự báo vào cột PM25 (cột chỉ mục 0)
+    
+    # Nhét 3 giá trị dự báo từ mảng prediction_array vào cột PM25 (cột 0)
+    dummy_matrix[:, 0] = prediction_array[0] 
     
     rescaled_result = air_scaler.inverse_transform(dummy_matrix)
     
-    # Trả về mảng chứa 3 giá trị dự báo thực tế cho T+1, T+2, T+3
+    # Trả về list chứa 3 giá trị dự báo thực tế cho T+1, T+2, T+3
     return rescaled_result[:, 0].tolist()
-
 
 MQTT_BROKER = "127.0.0.1" 
 MQTT_PORT = 1883

@@ -490,13 +490,18 @@ def predict_next_3_hours(past_24h_data):
     # Trả về list chứa 3 giá trị dự báo thực tế cho T+1, T+2, T+3
     return rescaled_result[:, 0].tolist()
 
-MQTT_BROKER = "127.0.0.1" 
-MQTT_PORT = 1883
-MQTT_TOPIC = "hust/knowyouraqi/data"
+MQTT_BROKER = "4be6f70b9838403cb310e592835d38af.s1.eu.hivemq.cloud" # Địa chỉ máy chủ MQTT (Đã được mã hóa TLS trên HiveMQ Cloud)
+MQTT_PORT = 8883 # BẮT BUỘC là 8883 (Cổng mã hóa TLS)
+MQTT_USERNAME = "knowyouraqi_device" # Tên đăng nhập
+MQTT_PASSWORD = "Giang@d19e910"
+MQTT_TOPIC = "knowyouraqi/sensors" # Tên kênh liên lạc
 
 def on_connect(client, userdata, flags, rc):
-    print("Đã kết nối tới trạm MQTT với mã: " + str(rc))
-    client.subscribe("hust/knowyouraqi/+/data")
+    if rc == 0:
+        print("Đã kết nối thành công với Tổng đài HiveMQ!")
+        client.subscribe(MQTT_TOPIC) # Bắt đầu dỏng tai lên nghe kênh này
+    else:
+        print(f"Lỗi kết nối MQTT, mã lỗi: {rc}")
 
 def on_message(client, userdata, msg):
     global last_alert_time
@@ -572,8 +577,12 @@ def on_message(client, userdata, msg):
 
 # Khởi tạo thợ săn MQTT
 mqtt_client = mqtt.Client()
+mqtt_client.username_pw_set(MQTT_USERNAME, MQTT_PASSWORD)
+mqtt_client.tls_set() # Giải mã SSL
 mqtt_client.on_connect = on_connect
 mqtt_client.on_message = on_message
+mqtt_client.connect(MQTT_BROKER, MQTT_PORT, 60)
+mqtt_client.loop_start()
 
 
 

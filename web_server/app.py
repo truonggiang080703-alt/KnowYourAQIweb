@@ -11,6 +11,7 @@ from flask_login import LoginManager, UserMixin, login_user, login_required, log
 from werkzeug.security import generate_password_hash, check_password_hash
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from flask_apscheduler import APScheduler
 from dotenv import load_dotenv
 import numpy as np
 import joblib
@@ -29,7 +30,9 @@ app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', 'postgresql://postgres:Giangd19e910@localhost:5432/knowyouraqi')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SECRET_KEY'] = 'mot-chuoi-bi-mat-kho-doan-cho-knowyouraqi'
-
+app.config['SCHEDULER_API_ENABLED'] = True
+scheduler = APScheduler()
+scheduler.init_app(app)
 
 # Tải mô hình LSTM và bộ scaler đã lưu từ file .h5 và .pkl
 try:
@@ -586,6 +589,7 @@ mqtt_client.loop_start()
 
 
 
+
 @app.route('/api/get_json/<device_id>')
 def get_json(device_id):
     # Lấy 20 bản ghi mới nhất và sắp xếp giảm dần
@@ -615,18 +619,29 @@ def get_json(device_id):
     })
 
 def check_offline_devices():
-    while True:
-        time.sleep(10) 
+    with app.app_context():
+        now = datetime.now()
+        devices = Device.query.all()
+        
+        status_changed = False # Biến cờ hiệu xem có trạm nào rớt mạng không
+        
+        for device in devices:
+            if device.status == 'online' and device.last_active:
+                if now - device.last_active > timedelta(seconds=30):
+                    device.status = 'offline'
+                    print(f"[CẢNH BÁO] Trạm {device.id} đã mất kết nối!")
+                    status_changed = True
+                    
+                    # QUAN TRỌNG: Gửi thông báo 'offline' trực tiếp lên Web (qua WebSocket)
+                    # Giả sử bạn đang dùng thư viện socketio
+                    # socketio.emit('device_status_update', {'device_id': device.id, 'status': 'offline'})
 
-        with app.app_context():
-            now = datetime.now()
-            devices = Device.query.all()
-            for device in devices:
-                if device.status == 'online' and device.last_active:
-                    if now - device.last_active > timedelta(seconds=30):
-                        device.status = 'offline'
-                        print(f"[CẢNH BÁO] Trạm {device.id} đã mất kết nối!")
+        # Chỉ tốn công lưu DB nếu thực sự có trạm thay đổi trạng thái
+        if status_changed:
             db.session.commit()
+
+scheduler.add_job(id='Monitor_Offline_Devices', func=check_offline_devices, trigger='interval', seconds=10)
+scheduler.start()
 
 @app.route('/api/predict-aqi', methods=['GET'])
 def get_aqi_prediction():
@@ -727,8 +742,4 @@ def get_weather_forecast():
         return jsonify({"status": "error", "message": str(e)}), 500
 
 if __name__ == '__main__':
-    mqtt_client.connect(MQTT_BROKER, MQTT_PORT, 60)
-    mqtt_client.loop_start()
-    watchdog_thread = threading.Thread(target=check_offline_devices, daemon=True)
-    watchdog_thread.start()
     app.run(host='0.0.0.0', port=5000, debug=True, use_reloader=False)

@@ -1,3 +1,5 @@
 email.env
 venv_ai/
 __pycache__/
+
+*.h5

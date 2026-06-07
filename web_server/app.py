@@ -19,13 +19,11 @@ import random
 import os
 
 try:
-    # Cố gắng gọi bản siêu nhẹ (Sẽ chạy thành công khi lên máy chủ Render)
-    import tflite_runtime.interpreter as tflite
-    print("Đang chạy AI bằng TFLite siêu nhẹ!")
+    from ai_edge_litert.interpreter import Interpreter
+    print("Đang chạy AI bằng LiteRT mới!", flush=True)
 except ImportError:
-    # Nếu thất bại (Lúc bạn chạy Test dưới máy tính Windows), gọi thẳng TensorFlow gốc
-    import tensorflow.lite as tflite
-    print("Đang chạy AI bằng TensorFlow gốc trên Local!")
+    from tflite_runtime.interpreter import Interpreter
+    print("Đang chạy AI bằng tflite-runtime cũ!", flush=True)
 
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', 'postgresql://postgres:Giangd19e910@localhost:5432/knowyouraqi')
@@ -41,11 +39,7 @@ app.config['SCHEDULER_API_ENABLED'] = True
 scheduler = APScheduler()
 scheduler.init_app(app)
 
-# ===== LOAD AI MODEL / SCALER =====
-interpreter = None
-input_details = None
-output_details = None
-air_scaler = None
+
 
 # ===== LOAD AI MODEL / SCALER =====
 interpreter = None
@@ -87,7 +81,7 @@ try:
     if SCALER_PATH is None:
         raise FileNotFoundError("Không tìm thấy air_quality_scaler.pkl trong BASE_DIR hoặc PROJECT_ROOT")
 
-    interpreter = tflite.Interpreter(model_path=MODEL_PATH)
+    interpreter = Interpreter(model_path=MODEL_PATH)
     interpreter.allocate_tensors()
 
     input_details = interpreter.get_input_details()

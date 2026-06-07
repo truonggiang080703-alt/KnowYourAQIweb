@@ -225,10 +225,14 @@ function loadForecastSummary() {
      fetch(`/api/predict-aqi?device_id=${currentDeviceId}&t=${new Date().getTime()}`, { cache: "no-store" })
         .then(res => res.json())
         .then(data => {
-            if(data.status === 'success') {
-                document.getElementById('forecast-aqi-1').innerText = Math.round(data.predictions.hour_1);
-                document.getElementById('forecast-aqi-2').innerText = Math.round(data.predictions.hour_2);
-                document.getElementById('forecast-aqi-3').innerText = Math.round(data.predictions.hour_3);
+            if (data.status === 'success') {
+                document.getElementById('forecast-aqi-1').innerText = data.predictions.hour_1.aqi;
+                document.getElementById('forecast-aqi-2').innerText = data.predictions.hour_2.aqi;
+                document.getElementById('forecast-aqi-3').innerText = data.predictions.hour_3.aqi;
+
+                document.getElementById('forecast-aqi-1').style.color = data.predictions.hour_1.color;
+                document.getElementById('forecast-aqi-2').style.color = data.predictions.hour_2.color;
+                document.getElementById('forecast-aqi-3').style.color = data.predictions.hour_3.color;
             }
         });
 

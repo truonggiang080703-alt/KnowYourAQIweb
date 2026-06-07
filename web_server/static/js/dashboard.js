@@ -222,7 +222,7 @@ function fetchData() {
 
 function loadForecastSummary() {
     // 1. Gọi API dự báo Bụi 
-    fetch(`/api/predict-aqi?station_id={{ station_id }}`)
+     fetch(`/api/predict-aqi?device_id=${currentDeviceId}&t=${new Date().getTime()}`, { cache: "no-store" })
         .then(res => res.json())
         .then(data => {
             if(data.status === 'success') {

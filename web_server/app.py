@@ -17,6 +17,7 @@ import numpy as np
 import joblib
 import random
 import os
+
 try:
     # Cố gắng gọi bản siêu nhẹ (Sẽ chạy thành công khi lên máy chủ Render)
     import tflite_runtime.interpreter as tflite
@@ -644,14 +645,26 @@ scheduler.add_job(id='Monitor_Offline_Devices', func=check_offline_devices, trig
 scheduler.start()
 
 @app.route('/api/predict-aqi', methods=['GET'])
+@login_required
 def get_aqi_prediction():
     try:
         # 1. Lấy mã trạm từ URL (Ví dụ web gọi: /api/predict-aqi?device_id=FAKE_001)
-        # Nếu web không truyền mã trạm lên, ta mặc định lấy của FAKE_001
-        device_id = request.args.get('device_id', 'FAKE_001')
+        device_id = request.args.get('device_id')
 
-        # 2. XÓA DÒNG CODE FAKE ĐI, bắt đầu truy vấn 24 bản ghi gần nhất từ DB thật
-        records = SensorData.query.filter_by(device_id=device_id).order_by(SensorData.timestamp.desc()).limit(24).all()
+        if not device_id:
+            return jsonify({
+                "status": "error",
+                "message": "Thiếu device_id"
+            }), 400
+
+        device = Device.query.get(device_id)
+        if not device or device.user_id != current_user.id:
+            return jsonify({
+                "status": "error",
+                "message": "Bạn không có quyền truy cập trạm này"
+            }), 403
+        
+        records = SensorData.query.filter_by(device_id=device_id).order_by(SensorData.id.desc()).limit(24).all()
         
         # Lật ngược mảng lại để đúng thứ tự thời gian (từ cũ đến mới)
         records.reverse()
@@ -663,26 +676,26 @@ def get_aqi_prediction():
             co_value = r.co if r.co is not None else (r.co2 / 100 if r.co2 else 0.0)
             
             past_data.append([
-                r.pm25 if r.pm25 else 0,
-                r.pm10 if r.pm10 else 0,
+                r.pm25 if r.pm25 is not None else 0,
+                r.pm10 if r.pm10 is not None else 0,
                 co_value,
-                r.temp if r.temp else 0,
-                r.hum if r.hum else 0
+                r.temp if r.temp is not None else 0,
+                r.hum if r.hum is not None else 0
             ])
 
         # 4. Kỹ thuật "Nhân bản" (Padding) để trị dứt điểm bệnh Cold Start
-        if len(past_data) > 0 and len(past_data) < 24:
-            missing_rows = 24 - len(past_data)
-            first_row = past_data[0]
-            # Copy dòng cũ nhất đắp lên trên cùng cho đủ 24 dòng
-            past_data = [first_row] * missing_rows + past_data
-            
-        elif len(past_data) == 0:
-            # Báo lỗi khéo léo để web không bị sập
-            return jsonify({"status": "error", "message": f"Chưa có dữ liệu lịch sử của trạm {device_id}"}), 400
+        if len(past_data) == 0:
+            return jsonify({
+                "status": "error",
+                "message": f"Trạm {device_id} chưa có dữ liệu đo đầu tiên"
+            }), 400
 
-        # Ép kiểu dữ liệu về Numpy Array 
-        past_24h_array = np.array(past_data)
+        if len(past_data) < 24:
+            missing_rows = 24 - len(past_data)
+            current_row = past_data[-1]
+            past_data = [current_row] * missing_rows + past_data
+
+        past_24h_array = np.array(past_data, dtype=np.float32)
         
         # 5. Gọi hàm dự báo AI (đã dùng TFLite siêu nhẹ)
         forecast_results = predict_next_3_hours(past_24h_array)
@@ -692,6 +705,8 @@ def get_aqi_prediction():
             "status": "success",
             "parameter": "PM2.5",
             "unit": "µg/m³",
+            "data_points_used": len(records),
+            "is_cold_start": len(records) < 24,
             "predictions": {
                 "hour_1": round(forecast_results[0], 2),
                 "hour_2": round(forecast_results[1], 2),

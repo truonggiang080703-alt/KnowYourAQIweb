@@ -30,24 +30,51 @@ except ImportError:
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', 'postgresql://postgres:Giangd19e910@localhost:5432/knowyouraqi')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
+    "pool_pre_ping": True,
+    "pool_recycle": 280,
+    "pool_size": 5,
+    "max_overflow": 2,
+}
 app.config['SECRET_KEY'] = 'mot-chuoi-bi-mat-kho-doan-cho-knowyouraqi'
 app.config['SCHEDULER_API_ENABLED'] = True
 scheduler = APScheduler()
 scheduler.init_app(app)
 
-# Tải mô hình LSTM và bộ scaler đã lưu từ file .h5 và .pkl
+# ===== LOAD AI MODEL / SCALER =====
+interpreter = None
+input_details = None
+output_details = None
+air_scaler = None
+
 try:
-    # Tải mô hình TFLite siêu nhẹ
-    interpreter = tflite.Interpreter(model_path="model.tflite")
+    BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+
+    MODEL_PATH = os.path.join(BASE_DIR, "model.tflite")
+    SCALER_PATH = os.path.join(BASE_DIR, "air_quality_scaler.pkl")
+
+    print("========== AI FILE CHECK ==========")
+    print("BASE_DIR:", BASE_DIR)
+    print("MODEL_PATH:", MODEL_PATH)
+    print("SCALER_PATH:", SCALER_PATH)
+    print("model.tflite exists:", os.path.exists(MODEL_PATH))
+    print("air_quality_scaler.pkl exists:", os.path.exists(SCALER_PATH))
+    print("Current working directory:", os.getcwd())
+    print("Files in BASE_DIR:", os.listdir(BASE_DIR))
+    print("===================================")
+
+    interpreter = tflite.Interpreter(model_path=MODEL_PATH)
     interpreter.allocate_tensors()
 
-    # Lấy "bản đồ" đầu vào và đầu ra của mô hình
     input_details = interpreter.get_input_details()
     output_details = interpreter.get_output_details()
-    air_scaler = joblib.load('air_quality_scaler.pkl')
-    print("=== [KnowYourAQI] Tải thành công mô hình LSTM và Bộ Scaler! ===")
+
+    air_scaler = joblib.load(SCALER_PATH)
+
+    print("=== [KnowYourAQI] Tải thành công mô hình TFLite và scaler! ===")
+
 except Exception as e:
-    print(f"=== [KnowYourAQI] CẢNH BÁO: Lỗi tải mô hình AI: {e} ===")
+    print(f"=== [KnowYourAQI] LỖI LOAD AI: {repr(e)} ===")
 
 login_manager = LoginManager()
 login_manager.init_app(app)
@@ -114,7 +141,12 @@ class User(UserMixin, db.Model):
 # Dạy cho Login Manager cách tìm ra người dùng trong Database thông qua ID
 @login_manager.user_loader
 def load_user(user_id):
-    return User.query.get(int(user_id))              
+    try:
+        return db.session.get(User, int(user_id))
+    except Exception as e:
+        print(f"Lỗi load_user: {e}")
+        db.session.rollback()
+        return None             
 
 # Tạo bảng trong database nếu chưa có
 with app.app_context():
@@ -458,11 +490,11 @@ def reset_password():
     return jsonify ({"success": False, "message": "Đã có lỗi xảy ra!"})
 
 def predict_next_3_hours(past_24h_data):
-    """
-    Hàm xử lý dự báo từ mảng dữ liệu thô lịch sử
-    past_24h_data: Mảng numpy hoặc list kích thước (24, 5) 
-                   Thứ tự cột bắt buộc: [PM25, PM10, CO, Temperature, Relative Humidity]
-    """
+    if interpreter is None or input_details is None or output_details is None or air_scaler is None:
+        raise RuntimeError(
+            "AI model/scaler chưa load thành công. "
+            "Kiểm tra log Render phần AI FILE CHECK và LỖI LOAD AI."
+        )
     # 1. Chuẩn hóa dữ liệu đầu vào về dải [0, 1] sử dụng scaler đã train
     scaled_input = air_scaler.transform(past_24h_data)
     

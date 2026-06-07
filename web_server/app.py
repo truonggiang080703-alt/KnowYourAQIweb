@@ -4,6 +4,7 @@ import requests
 import json
 import paho.mqtt.client as mqtt
 import threading 
+import math 
 from flask import Flask, request, jsonify, render_template, redirect, url_for
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime, timedelta
@@ -716,6 +717,48 @@ def ai_status():
         "ai_load_error": ai_load_error
     })
 
+
+
+def calculate_vn_aqi_pm25(pm25_concentration):
+    """
+    Chuyển nồng độ PM2.5 dự báo sang chỉ số VN_AQI theo nội suy tuyến tính.
+    Input: PM2.5, đơn vị µg/m³
+    Output: dict gồm aqi, level, color
+    """
+    if pm25_concentration is None:
+        return {"aqi": None, "level": "Không có dữ liệu", "color": "#808080"}
+
+    try:
+        pm25 = float(pm25_concentration)
+    except (TypeError, ValueError):
+        return {"aqi": None, "level": "Lỗi dữ liệu", "color": "#808080"}
+
+    if pm25 < 0:
+        pm25 = 0.0
+
+    breakpoints = [
+        (0.0, 25.0, 0, 50, "Tốt", "#00E400"),
+        (25.1, 50.0, 51, 100, "Trung bình", "#FFFF00"),
+        (50.1, 80.0, 101, 150, "Kém", "#FF7E00"),
+        (80.1, 150.0, 151, 200, "Xấu", "#FF0000"),
+        (150.1, 250.0, 201, 300, "Rất xấu", "#8F3F97"),
+        (250.1, 500.0, 301, 500, "Nguy hại", "#7E0023")
+    ]
+
+    if pm25 > 500.0:
+        return {"aqi": 500, "level": "Nguy hại", "color": "#7E0023"}
+
+    for bp_low, bp_high, aqi_low, aqi_high, level, color in breakpoints:
+        if bp_low <= pm25 <= bp_high:
+            aqi = ((aqi_high - aqi_low) / (bp_high - bp_low)) * (pm25 - bp_low) + aqi_low
+            return {
+                "aqi": int(math.ceil(aqi)),
+                "level": level,
+                "color": color
+            }
+
+    return {"aqi": 0, "level": "Lỗi dữ liệu", "color": "#808080"}
+
 @app.route('/api/predict-aqi', methods=['GET'])
 @login_required
 def get_aqi_prediction():
@@ -773,16 +816,41 @@ def get_aqi_prediction():
         forecast_results = predict_next_3_hours(past_24h_array)
         
         # 6. Trả kết quả JSON về cho giao diện Web hiển thị lên đồ thị
+        pm25_h1 = round(float(forecast_results[0]), 2)
+        pm25_h2 = round(float(forecast_results[1]), 2)
+        pm25_h3 = round(float(forecast_results[2]), 2)
+
+        aqi_h1 = calculate_vn_aqi_pm25(pm25_h1)
+        aqi_h2 = calculate_vn_aqi_pm25(pm25_h2)
+        aqi_h3 = calculate_vn_aqi_pm25(pm25_h3)
+
         return jsonify({
             "status": "success",
-            "parameter": "PM2.5",
-            "unit": "µg/m³",
+            "parameter": "VN_AQI",
+            "source_parameter": "PM2.5",
+            "pm25_unit": "µg/m³",
+            "aqi_unit": "index",
             "data_points_used": len(records),
             "is_cold_start": len(records) < 24,
             "predictions": {
-                "hour_1": round(forecast_results[0], 2),
-                "hour_2": round(forecast_results[1], 2),
-                "hour_3": round(forecast_results[2], 2)
+                "hour_1": {
+                    "pm25": pm25_h1,
+                    "aqi": aqi_h1["aqi"],
+                    "level": aqi_h1["level"],
+                    "color": aqi_h1["color"]
+                },
+                "hour_2": {
+                    "pm25": pm25_h2,
+                    "aqi": aqi_h2["aqi"],
+                    "level": aqi_h2["level"],
+                    "color": aqi_h2["color"]
+                },
+                "hour_3": {
+                    "pm25": pm25_h3,
+                    "aqi": aqi_h3["aqi"],
+                    "level": aqi_h3["level"],
+                    "color": aqi_h3["color"]
+                }
             }
         })
     except Exception as e:

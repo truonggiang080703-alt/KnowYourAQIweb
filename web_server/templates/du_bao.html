@@ -46,22 +46,26 @@
             .then(res => res.json())
             .then(data => {
                 if(data.status === 'success') {
-                    let pm1 = data.predictions.hour_1;
-                    let pm2 = data.predictions.hour_2;
-                    let pm3 = data.predictions.hour_3;
-                    
-                    // 1. Đổ dữ liệu vào bảng
-                    let getRisk = (pm) => {
-                        if (pm <= 12) return '<span class="badge bg-success">Tốt</span>';
-                        if (pm <= 35.4) return '<span class="badge bg-warning text-dark">Trung bình</span>';
-                        if (pm <= 55.4) return '<span class="badge bg-orange">Kém</span>';
-                        return '<span class="badge bg-danger">Xấu</span>';
-                    };
-                    
+                    let h1 = data.predictions.hour_1;
+                    let h2 = data.predictions.hour_2;
+                    let h3 = data.predictions.hour_3;
+
                     document.getElementById('detail-forecast-table').innerHTML = `
-                        <tr><td>Giờ thứ 1</td><td class="fw-bold">${pm1}</td><td>${getRisk(pm1)}</td></tr>
-                        <tr><td>Giờ thứ 2</td><td class="fw-bold">${pm2}</td><td>${getRisk(pm2)}</td></tr>
-                        <tr><td>Giờ thứ 3</td><td class="fw-bold">${pm3}</td><td>${getRisk(pm3)}</td></tr>
+                        <tr>
+                            <td>Giờ thứ 1</td>
+                            <td class="fw-bold">${h1.aqi}</td>
+                            <td><span class="badge" style="background-color:${h1.color}; color:#000;">${h1.level}</span></td>
+                        </tr>
+                        <tr>
+                            <td>Giờ thứ 2</td>
+                            <td class="fw-bold">${h2.aqi}</td>
+                            <td><span class="badge" style="background-color:${h2.color}; color:#000;">${h2.level}</span></td>
+                        </tr>
+                        <tr>
+                            <td>Giờ thứ 3</td>
+                            <td class="fw-bold">${h3.aqi}</td>
+                            <td><span class="badge" style="background-color:${h3.color}; color:#000;">${h3.level}</span></td>
+                        </tr>
                     `;
 
                     // 2. Vẽ biểu đồ đường
@@ -71,8 +75,8 @@
                         data: {
                             labels: ['Giờ thứ 1', 'Giờ thứ 2', 'Giờ thứ 3'],
                             datasets: [{
-                                label: 'Dự báo PM2.5 (µg/m³)',
-                                data: [pm1, pm2, pm3],
+                                label: 'Dự báo VN_AQI (theo PM2.5)',
+                                data: [h1.aqi, h2.aqi, h3.aqi],
                                 borderColor: 'rgba(220, 53, 69, 1)',
                                 backgroundColor: 'rgba(220, 53, 69, 0.2)',
                                 borderWidth: 3,

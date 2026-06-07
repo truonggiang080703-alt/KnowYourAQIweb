@@ -47,21 +47,45 @@ input_details = None
 output_details = None
 air_scaler = None
 
+# ===== LOAD AI MODEL / SCALER =====
+interpreter = None
+input_details = None
+output_details = None
+air_scaler = None
+ai_load_error = None
+
 try:
     BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+    PROJECT_ROOT = os.path.abspath(os.path.join(BASE_DIR, ".."))
 
-    MODEL_PATH = os.path.join(BASE_DIR, "model.tflite")
-    SCALER_PATH = os.path.join(BASE_DIR, "air_quality_scaler.pkl")
+    model_candidates = [
+        os.path.join(BASE_DIR, "model.tflite"),
+        os.path.join(PROJECT_ROOT, "model.tflite")
+    ]
 
-    print("========== AI FILE CHECK ==========")
-    print("BASE_DIR:", BASE_DIR)
-    print("MODEL_PATH:", MODEL_PATH)
-    print("SCALER_PATH:", SCALER_PATH)
-    print("model.tflite exists:", os.path.exists(MODEL_PATH))
-    print("air_quality_scaler.pkl exists:", os.path.exists(SCALER_PATH))
-    print("Current working directory:", os.getcwd())
-    print("Files in BASE_DIR:", os.listdir(BASE_DIR))
-    print("===================================")
+    scaler_candidates = [
+        os.path.join(BASE_DIR, "air_quality_scaler.pkl"),
+        os.path.join(PROJECT_ROOT, "air_quality_scaler.pkl")
+    ]
+
+    MODEL_PATH = next((p for p in model_candidates if os.path.exists(p)), None)
+    SCALER_PATH = next((p for p in scaler_candidates if os.path.exists(p)), None)
+
+    print("========== AI FILE CHECK ==========", flush=True)
+    print("BASE_DIR:", BASE_DIR, flush=True)
+    print("PROJECT_ROOT:", PROJECT_ROOT, flush=True)
+    print("CWD:", os.getcwd(), flush=True)
+    print("MODEL_PATH:", MODEL_PATH, flush=True)
+    print("SCALER_PATH:", SCALER_PATH, flush=True)
+    print("Files in BASE_DIR:", os.listdir(BASE_DIR), flush=True)
+    print("Files in PROJECT_ROOT:", os.listdir(PROJECT_ROOT), flush=True)
+    print("===================================", flush=True)
+
+    if MODEL_PATH is None:
+        raise FileNotFoundError("Không tìm thấy model.tflite trong BASE_DIR hoặc PROJECT_ROOT")
+
+    if SCALER_PATH is None:
+        raise FileNotFoundError("Không tìm thấy air_quality_scaler.pkl trong BASE_DIR hoặc PROJECT_ROOT")
 
     interpreter = tflite.Interpreter(model_path=MODEL_PATH)
     interpreter.allocate_tensors()
@@ -71,10 +95,11 @@ try:
 
     air_scaler = joblib.load(SCALER_PATH)
 
-    print("=== [KnowYourAQI] Tải thành công mô hình TFLite và scaler! ===")
+    print("=== [KnowYourAQI] Tải thành công mô hình TFLite và scaler! ===", flush=True)
 
 except Exception as e:
-    print(f"=== [KnowYourAQI] LỖI LOAD AI: {repr(e)} ===")
+    ai_load_error = repr(e)
+    print(f"=== [KnowYourAQI] LỖI LOAD AI: {ai_load_error} ===", flush=True)
 
 login_manager = LoginManager()
 login_manager.init_app(app)
@@ -675,6 +700,27 @@ def check_offline_devices():
 
 scheduler.add_job(id='Monitor_Offline_Devices', func=check_offline_devices, trigger='interval', seconds=10)
 scheduler.start()
+
+@app.route('/api/ai-status')
+def ai_status():
+    BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+    PROJECT_ROOT = os.path.abspath(os.path.join(BASE_DIR, ".."))
+
+    return jsonify({
+        "base_dir": BASE_DIR,
+        "project_root": PROJECT_ROOT,
+        "cwd": os.getcwd(),
+
+        "model_in_base_dir": os.path.exists(os.path.join(BASE_DIR, "model.tflite")),
+        "scaler_in_base_dir": os.path.exists(os.path.join(BASE_DIR, "air_quality_scaler.pkl")),
+
+        "model_in_project_root": os.path.exists(os.path.join(PROJECT_ROOT, "model.tflite")),
+        "scaler_in_project_root": os.path.exists(os.path.join(PROJECT_ROOT, "air_quality_scaler.pkl")),
+
+        "interpreter_loaded": interpreter is not None,
+        "air_scaler_loaded": air_scaler is not None,
+        "ai_load_error": ai_load_error
+    })
 
 @app.route('/api/predict-aqi', methods=['GET'])
 @login_required

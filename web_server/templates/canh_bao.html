@@ -4,4 +4,269 @@
 
 {% block content %}
 
+<div class="container mt-4 mb-5">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold text-success mb-1" style="font-family: 'iCielCadena', sans-serif;">
+                <i class="fas fa-bell me-2"></i>Trung tâm cảnh báo
+            </h2>
+            <p class="text-muted mb-0">Theo dõi cảnh báo chất lượng không khí, trạng thái trạm và các thông số vượt ngưỡng.</p>
+        </div>
+        <button class="btn btn-success rounded-pill px-4 fw-bold" onclick="acknowledgeAllAlerts()">
+            <i class="fas fa-check-double me-1"></i> Đánh dấu đã xử lý tất cả
+        </button>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-3 col-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-muted small fw-bold">Tổng cảnh báo</div>
+                        <div class="fs-3 fw-bold" id="sum-total">--</div>
+                    </div>
+                    <i class="fas fa-list-check text-primary fs-2"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-muted small fw-bold">Chưa xử lý</div>
+                        <div class="fs-3 fw-bold text-danger" id="sum-new">--</div>
+                    </div>
+                    <i class="fas fa-circle-exclamation text-danger fs-2"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-muted small fw-bold">Mức xấu/nguy hiểm</div>
+                        <div class="fs-3 fw-bold text-warning" id="sum-danger">--</div>
+                    </div>
+                    <i class="fas fa-triangle-exclamation text-warning fs-2"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-muted small fw-bold">Trạm mất kết nối</div>
+                        <div class="fs-3 fw-bold text-secondary" id="sum-offline">--</div>
+                    </div>
+                    <i class="fas fa-plug-circle-xmark text-secondary fs-2"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-body p-4">
+            <div class="row g-3 align-items-end">
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label text-muted small fw-bold">Trạm đo</label>
+                    <select id="filter-device" class="form-select rounded-pill">
+                        <option value="">Tất cả trạm</option>
+                        {% for device in devices %}
+                            <option value="{{ device.id }}">{{ device.name }} - {{ device.id }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label text-muted small fw-bold">Trạng thái xử lý</label>
+                    <select id="filter-status" class="form-select rounded-pill">
+                        <option value="">Tất cả</option>
+                        <option value="new">Chưa xử lý</option>
+                        <option value="acknowledged">Đã xử lý</option>
+                    </select>
+                </div>
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label text-muted small fw-bold">Mức cảnh báo</label>
+                    <select id="filter-level" class="form-select rounded-pill">
+                        <option value="">Tất cả mức</option>
+                        <option value="warning">Cần chú ý</option>
+                        <option value="danger">Xấu</option>
+                        <option value="critical">Nguy hiểm</option>
+                    </select>
+                </div>
+                <div class="col-lg-3 col-md-6 d-grid">
+                    <button class="btn btn-primary rounded-pill fw-bold" onclick="loadAlerts()">
+                        <i class="fas fa-filter me-1"></i> Lọc cảnh báo
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-header bg-white border-0 pt-4 px-4 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold text-primary mb-0"><i class="fas fa-clock-rotate-left me-2"></i>Lịch sử cảnh báo gần đây</h5>
+            <small class="text-muted">Tự cập nhật mỗi 10 giây</small>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Thời gian</th>
+                            <th>Trạm</th>
+                            <th>Loại</th>
+                            <th>Mức</th>
+                            <th>Nội dung</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end pe-4">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody id="alerts-table-body">
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-5">Đang tải dữ liệu cảnh báo...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .alert-row-new { background: rgba(255, 243, 205, 0.45); }
+    .badge-warning-soft { background: #fff3cd; color: #664d03; }
+    .badge-danger-soft { background: #f8d7da; color: #842029; }
+    .badge-critical-soft { background: #6f42c1; color: #fff; }
+    .message-cell { max-width: 480px; white-space: normal; }
+</style>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const levelMap = {
+    warning: { text: 'Cần chú ý', badge: 'badge-warning-soft' },
+    danger: { text: 'Xấu', badge: 'badge-danger-soft' },
+    critical: { text: 'Nguy hiểm', badge: 'badge-critical-soft' }
+};
+
+const typeMap = {
+    aqi: 'VN_AQI',
+    pm25: 'PM2.5',
+    pm10: 'PM10',
+    co2: 'CO2',
+    co: 'CO',
+    offline: 'Mất kết nối'
+};
+
+function buildQueryParams() {
+    const params = new URLSearchParams();
+    const deviceId = document.getElementById('filter-device').value;
+    const status = document.getElementById('filter-status').value;
+    const level = document.getElementById('filter-level').value;
+    if (deviceId) params.append('device_id', deviceId);
+    if (status) params.append('status', status);
+    if (level) params.append('level', level);
+    params.append('limit', '100');
+    params.append('t', Date.now());
+    return params.toString();
+}
+
+function loadSummary() {
+    fetch(`/api/alerts/summary?t=${Date.now()}`, { cache: 'no-store' })
+        .then(res => res.json())
+        .then(data => {
+            if (!data.success) return;
+            document.getElementById('sum-total').innerText = data.total;
+            document.getElementById('sum-new').innerText = data.new;
+            document.getElementById('sum-danger').innerText = data.danger;
+            document.getElementById('sum-offline').innerText = data.offline;
+        })
+        .catch(err => console.error('Lỗi tải thống kê cảnh báo:', err));
+}
+
+function loadAlerts() {
+    fetch(`/api/alerts?${buildQueryParams()}`, { cache: 'no-store' })
+        .then(res => res.json())
+        .then(data => {
+            const tbody = document.getElementById('alerts-table-body');
+            if (!data.success || !data.alerts || data.alerts.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-5">Không có cảnh báo phù hợp với bộ lọc hiện tại.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = data.alerts.map(alert => {
+                const level = levelMap[alert.level] || { text: alert.level, badge: 'bg-secondary' };
+                const typeText = typeMap[alert.alert_type] || alert.alert_type;
+                const statusBadge = alert.status === 'new'
+                    ? '<span class="badge bg-danger rounded-pill">Chưa xử lý</span>'
+                    : '<span class="badge bg-success rounded-pill">Đã xử lý</span>';
+                const rowClass = alert.status === 'new' ? 'alert-row-new' : '';
+                const ackButton = alert.status === 'new'
+                    ? `<button class="btn btn-sm btn-outline-success rounded-pill me-1" onclick="acknowledgeAlert(${alert.id})"><i class="fas fa-check"></i></button>`
+                    : '';
+
+                return `
+                    <tr class="${rowClass}">
+                        <td class="ps-4 text-nowrap small text-muted">${alert.created_at}</td>
+                        <td>
+                            <div class="fw-bold">${alert.device_name}</div>
+                            <code class="small">${alert.device_id}</code>
+                        </td>
+                        <td><span class="badge bg-light text-dark border">${typeText}</span></td>
+                        <td><span class="badge ${level.badge} rounded-pill px-3 py-2">${level.text}</span></td>
+                        <td class="message-cell">
+                            <div class="fw-bold">${alert.title}</div>
+                            <div class="small text-muted">${alert.message}</div>
+                        </td>
+                        <td>${statusBadge}</td>
+                        <td class="text-end pe-4 text-nowrap">
+                            ${ackButton}
+                            <button class="btn btn-sm btn-outline-danger rounded-pill" onclick="deleteAlert(${alert.id})"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        })
+        .catch(err => {
+            console.error('Lỗi tải cảnh báo:', err);
+            document.getElementById('alerts-table-body').innerHTML = `<tr><td colspan="7" class="text-center text-danger py-5">Không thể tải dữ liệu cảnh báo từ server.</td></tr>`;
+        });
+
+    loadSummary();
+}
+
+function acknowledgeAlert(id) {
+    fetch(`/api/alerts/${id}/ack`, { method: 'POST' })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) loadAlerts();
+            else alert(data.message || 'Không thể cập nhật cảnh báo.');
+        });
+}
+
+function acknowledgeAllAlerts() {
+    fetch('/api/alerts/ack_all', { method: 'POST' })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) loadAlerts();
+            else alert('Không thể đánh dấu toàn bộ cảnh báo.');
+        });
+}
+
+function deleteAlert(id) {
+    if (!confirm('Bạn có chắc chắn muốn xóa cảnh báo này không?')) return;
+    fetch(`/api/alerts/${id}/delete`, { method: 'POST' })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) loadAlerts();
+            else alert(data.message || 'Không thể xóa cảnh báo.');
+        });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadAlerts();
+    setInterval(loadAlerts, 10000);
+});
+</script>
+
 {% endblock %}

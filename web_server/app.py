@@ -158,6 +158,29 @@ class User(UserMixin, db.Model):
     OTP_expire_time = db.Column(db.DateTime, nullable=True) # Thời gian hết hạn của mã OTP
     OTP_attempts = db.Column(db.Integer, default=0) # Số lần thử nhập OTP sai
 
+class Alert(db.Model):
+    __tablename__ = 'alerts'
+
+    id = db.Column(db.Integer, primary_key=True)
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    device_id = db.Column(db.String(50), db.ForeignKey('devices.id'), nullable=False)
+
+    alert_type = db.Column(db.String(30), nullable=False)  
+    # Ví dụ: aqi, pm25, pm10, co2, co, offline
+
+    level = db.Column(db.String(20), nullable=False)       
+    # warning, danger, critical
+
+    title = db.Column(db.String(150), nullable=False)
+    message = db.Column(db.Text, nullable=False)
+
+    value = db.Column(db.Float, nullable=True)
+    threshold = db.Column(db.Float, nullable=True)
+
+    status = db.Column(db.String(20), default='new')
+    # new = chưa xử lý, acknowledged = đã xử lý
+
 # Dạy cho Login Manager cách tìm ra người dùng trong Database thông qua ID
 @login_manager.user_loader
 def load_user(user_id):
@@ -171,10 +194,9 @@ def load_user(user_id):
 # Tạo bảng trong database nếu chưa có
 with app.app_context():
     db.create_all()
-PUSHBULLET_TOKEN = "o.LXtyn401qJlmhZrLBemcQATSO9mq4ZhR"
-ALERT_THRESHOLD = 150
-ALERT_COOLDOWN = 120  
-last_alert_time = 0
+ALERT_COOLDOWN = 120  # giây
+last_alert_times = {}
+
 
 @app.route('/')
 def index():
@@ -271,6 +293,110 @@ def api_login():
         return jsonify({"success": True})
     else:
         return jsonify({"success": False, "message": "Sai tên đăng nhập hoặc mật khẩu!"})
+    
+@app.route('/api/alerts')
+@login_required
+def get_alerts():
+    device_id = request.args.get('device_id', 'all')
+    status = request.args.get('status', 'all')
+    level = request.args.get('level', 'all')
+
+    query = Alert.query.filter_by(user_id=current_user.id)
+
+    if device_id != 'all':
+        query = query.filter_by(device_id=device_id)
+
+    if status != 'all':
+        query = query.filter_by(status=status)
+
+    if level != 'all':
+        query = query.filter_by(level=level)
+
+    alerts = query.order_by(Alert.created_at.desc()).limit(100).all()
+
+    result = []
+
+    for alert in alerts:
+        device = Device.query.get(alert.device_id)
+
+        result.append({
+            "id": alert.id,
+            "created_at": alert.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+            "device_id": alert.device_id,
+            "device_name": device.name if device else alert.device_id,
+            "alert_type": alert.alert_type,
+            "level": alert.level,
+            "title": alert.title,
+            "message": alert.message,
+            "value": alert.value,
+            "threshold": alert.threshold,
+            "status": alert.status
+        })
+
+    return jsonify({
+        "success": True,
+        "alerts": result
+    })
+
+
+@app.route('/api/alerts/summary')
+@login_required
+def alerts_summary():
+    query = Alert.query.filter_by(user_id=current_user.id)
+
+    total = query.count()
+    new_count = query.filter_by(status="new").count()
+    danger_count = query.filter(Alert.level.in_(["danger", "critical"])).count()
+    offline_count = query.filter_by(alert_type="offline").count()
+
+    return jsonify({
+        "success": True,
+        "total": total,
+        "new": new_count,
+        "danger": danger_count,
+        "offline": offline_count
+    })
+
+
+@app.route('/api/alerts/<int:alert_id>/ack', methods=['POST'])
+@login_required
+def acknowledge_alert(alert_id):
+    alert = Alert.query.get(alert_id)
+
+    if not alert or alert.user_id != current_user.id:
+        return jsonify({"success": False, "message": "Không tìm thấy cảnh báo"}), 404
+
+    alert.status = "acknowledged"
+    db.session.commit()
+
+    return jsonify({"success": True})
+
+
+@app.route('/api/alerts/ack_all', methods=['POST'])
+@login_required
+def acknowledge_all_alerts():
+    Alert.query.filter_by(user_id=current_user.id, status="new").update({
+        "status": "acknowledged"
+    })
+
+    db.session.commit()
+
+    return jsonify({"success": True})
+
+
+@app.route('/api/alerts/<int:alert_id>/delete', methods=['POST'])
+@login_required
+def delete_alert(alert_id):
+    alert = Alert.query.get(alert_id)
+
+    if not alert or alert.user_id != current_user.id:
+        return jsonify({"success": False, "message": "Không tìm thấy cảnh báo"}), 404
+
+    db.session.delete(alert)
+    db.session.commit()
+
+    return jsonify({"success": True})
+
     
 @app.route('/api/change_password', methods=['POST'])
 @login_required
@@ -559,6 +685,142 @@ def on_connect(client, userdata, flags, rc):
     else:
         print(f"Lỗi kết nối MQTT, mã lỗi: {rc}")
 
+ALERT_RULES = {
+    "aqi": {
+        "label": "VN_AQI",
+        "unit": "",
+        "warning": 100,
+        "danger": 150,
+        "critical": 200
+    },
+    "pm25": {
+        "label": "PM2.5",
+        "unit": "µg/m³",
+        "warning": 50,
+        "danger": 80,
+        "critical": 150
+    },
+    "pm10": {
+        "label": "PM10",
+        "unit": "µg/m³",
+        "warning": 150,
+        "danger": 250,
+        "critical": 350
+    },
+    "co2": {
+        "label": "CO2",
+        "unit": "ppm",
+        "warning": 1000,
+        "danger": 1500,
+        "critical": 2000
+    },
+    "co": {
+        "label": "CO",
+        "unit": "ppm",
+        "warning": 9,
+        "danger": 15,
+        "critical": 30
+    }
+}
+
+
+def get_alert_level(value, rule):
+    if value is None:
+        return None, None
+
+    try:
+        value = float(value)
+    except:
+        return None, None
+
+    if value >= rule["critical"]:
+        return "critical", rule["critical"]
+    elif value >= rule["danger"]:
+        return "danger", rule["danger"]
+    elif value >= rule["warning"]:
+        return "warning", rule["warning"]
+
+    return None, None
+
+
+def should_create_alert(device_id, alert_type, level):
+    """
+    Chống spam cảnh báo.
+    Ví dụ: nếu AQI vẫn cao liên tục thì không tạo cảnh báo mỗi 2 giây.
+    """
+    global last_alert_times
+
+    key = f"{device_id}_{alert_type}_{level}"
+    now = time.time()
+
+    if key not in last_alert_times:
+        last_alert_times[key] = now
+        return True
+
+    if now - last_alert_times[key] >= ALERT_COOLDOWN:
+        last_alert_times[key] = now
+        return True
+
+    return False
+
+
+def create_alert(device, alert_type, level, title, message, value=None, threshold=None):
+    new_alert = Alert(
+        user_id=device.user_id,
+        device_id=device.id,
+        alert_type=alert_type,
+        level=level,
+        title=title,
+        message=message,
+        value=value,
+        threshold=threshold,
+        status="new"
+    )
+
+    db.session.add(new_alert)
+
+
+def evaluate_measurement_alerts(device, data, timestamp):
+    """
+    Kiểm tra dữ liệu cảm biến mới nhất và tạo cảnh báo nếu vượt ngưỡng.
+    """
+    for key, rule in ALERT_RULES.items():
+        value = data.get(key)
+
+        level, threshold = get_alert_level(value, rule)
+
+        if level is None:
+            continue
+
+        if not should_create_alert(device.id, key, level):
+            continue
+
+        level_text = {
+            "warning": "Cần chú ý",
+            "danger": "Xấu",
+            "critical": "Nguy hiểm"
+        }.get(level, "Cảnh báo")
+
+        unit = rule["unit"]
+        label = rule["label"]
+
+        title = f"{label} vượt ngưỡng {level_text}"
+        message = (
+            f"Trạm {device.name} ghi nhận {label} = {float(value):.1f} {unit}. "
+            f"Giá trị này vượt ngưỡng {threshold} {unit}. "
+            f"Thời gian: {timestamp}."
+        )
+
+        create_alert(
+            device=device,
+            alert_type=key,
+            level=level,
+            title=title,
+            message=message,
+            value=float(value),
+            threshold=threshold
+        )
+
 def on_message(client, userdata, msg):
     global last_alert_time
     try:
@@ -616,17 +878,21 @@ def on_message(client, userdata, msg):
                 so2=data.get('so2')
             )
             db.session.add(new_record)
+            # Kiểm tra và tạo cảnh báo web nếu dữ liệu vượt ngưỡng
+            device_for_alert = Device.query.get(device_id_from_mqtt)
+            if device_for_alert:
+                evaluate_measurement_alerts(device_for_alert, data, timestamp)
+
             db.session.commit()
             print(f"Đã lưu DB Postgres: {timestamp} | AQI: {aqi_val}")
 
-        # 3. Logic cảnh báo Pushbullet
-        current_time = time.time()
-        if aqi_val > ALERT_THRESHOLD and (current_time - last_alert_time) > ALERT_COOLDOWN:
-            msg_text = f"CẢNH BÁO Ô NHIỄM!\nChỉ số VN_AQI hiện tại là {aqi_val:.1f} (Vượt ngưỡng {ALERT_THRESHOLD}).\nThời gian: {timestamp}"
-            requests.post('https://api.pushbullet.com/v2/pushes',
-                          headers={'Access-Token': PUSHBULLET_TOKEN},
-                          json={'type': 'note', 'title': 'Hệ thống Cảnh báo', 'body': msg_text})
-            last_alert_time = current_time
+        # 3. Logic cảnh báo 
+        with app.app_context():
+            device = Device.query.get(device_id_from_mqtt)
+
+            if device:
+                evaluate_measurement_alerts(device, data, timestamp)
+                db.session.commit()
 
     except Exception as e:
         print("Lỗi khi xử lý gói tin MQTT:", e)
@@ -684,10 +950,17 @@ def check_offline_devices():
                     device.status = 'offline'
                     print(f"[CẢNH BÁO] Trạm {device.id} đã mất kết nối!")
                     status_changed = True
-                    
-                    # QUAN TRỌNG: Gửi thông báo 'offline' trực tiếp lên Web (qua WebSocket)
-                    # Giả sử bạn đang dùng thư viện socketio
-                    # socketio.emit('device_status_update', {'device_id': device.id, 'status': 'offline'})
+
+                    if should_create_alert(device.id, "offline", "danger"):
+                        create_alert(
+                            device=device,
+                            alert_type="offline",
+                            level="danger",
+                            title="Trạm đo mất kết nối",
+                            message=f"Trạm {device.name} đã mất kết nối quá 30 giây. Vui lòng kiểm tra nguồn, WiFi/4G/MQTT hoặc phần cứng.",
+                            value=None,
+                            threshold=30
+                        )
 
         # Chỉ tốn công lưu DB nếu thực sự có trạm thay đổi trạng thái
         if status_changed:

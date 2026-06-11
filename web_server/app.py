@@ -196,7 +196,10 @@ with app.app_context():
     db.create_all()
 ALERT_COOLDOWN = 120  # giây
 last_alert_times = {}
-
+# -- CẤU HÌNH CẢNH BÁO EMAIL AQI --
+AQI_EMAIL_THRESHOLD = 150
+AQI_EMAIL_REPEAT_INTERVAL = 3 * 60 * 60  # 3 giờ, tính bằng giây
+aqi_email_states = {}
 
 @app.route('/')
 def index():
@@ -591,7 +594,90 @@ def send_otp_email(email, otp_code):
     except Exception as e:
         print(f"Lỗi hệ thống khi gọi API gửi mail: {e}")
         return False
-    
+ 
+def send_aqi_alert_email(to_email, device_name, device_id, aqi_value, timestamp):
+    try:
+        url = "https://api.brevo.com/v3/smtp/email"
+        api_key = os.getenv("BREVO_API_KEY")
+
+        if not api_key:
+            print("[EMAIL ALERT] Chưa cấu hình BREVO_API_KEY!")
+            return False
+
+        headers = {
+            "accept": "application/json",
+            "api-key": api_key,
+            "content-type": "application/json"
+        }
+
+        subject = f"[KnowYourAQI] Cảnh báo chất lượng không khí xấu - AQI {aqi_value:.1f}"
+
+        html_content = f"""
+        <div style="font-family: Arial, sans-serif; line-height: 1.6;">
+            <h2 style="color: #dc3545;">CẢNH BÁO CHẤT LƯỢNG KHÔNG KHÍ XẤU</h2>
+
+            <p>Hệ thống <strong>KnowYourAQI</strong> ghi nhận chất lượng không khí tại trạm đo đang ở mức xấu.</p>
+
+            <table style="border-collapse: collapse; width: 100%; max-width: 600px;">
+                <tr>
+                    <td style="border: 1px solid #ddd; padding: 8px;"><strong>Trạm đo</strong></td>
+                    <td style="border: 1px solid #ddd; padding: 8px;">{device_name}</td>
+                </tr>
+                <tr>
+                    <td style="border: 1px solid #ddd; padding: 8px;"><strong>Mã thiết bị</strong></td>
+                    <td style="border: 1px solid #ddd; padding: 8px;">{device_id}</td>
+                </tr>
+                <tr>
+                    <td style="border: 1px solid #ddd; padding: 8px;"><strong>Chỉ số VN_AQI</strong></td>
+                    <td style="border: 1px solid #ddd; padding: 8px; color: #dc3545;">
+                        <strong>{aqi_value:.1f}</strong>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="border: 1px solid #ddd; padding: 8px;"><strong>Ngưỡng cảnh báo</strong></td>
+                    <td style="border: 1px solid #ddd; padding: 8px;">{AQI_EMAIL_THRESHOLD}</td>
+                </tr>
+                <tr>
+                    <td style="border: 1px solid #ddd; padding: 8px;"><strong>Thời gian ghi nhận</strong></td>
+                    <td style="border: 1px solid #ddd; padding: 8px;">{timestamp}</td>
+                </tr>
+            </table>
+
+            <p style="margin-top: 16px;">
+                Khuyến nghị: hạn chế hoạt động ngoài trời, đóng cửa sổ nếu cần thiết và cân nhắc sử dụng khẩu trang hoặc thiết bị lọc không khí.
+            </p>
+
+            <p style="color: #6c757d; font-size: 13px;">
+                Email này được gửi tự động. Vui lòng không trả lời.
+                Nếu chỉ số AQI tiếp tục duy trì trên ngưỡng {AQI_EMAIL_THRESHOLD}, hệ thống sẽ nhắc lại sau mỗi 3 giờ.
+            </p>
+        </div>
+        """
+
+        payload = {
+            "sender": {
+                "name": "KnowYourAQI Alert System",
+                "email": "huugiangtruongngo@gmail.com"
+            },
+            "to": [
+                {"email": to_email}
+            ],
+            "subject": subject,
+            "htmlContent": html_content
+        }
+
+        response = requests.post(url, json=payload, headers=headers)
+
+        if response.status_code == 201:
+            print(f"[EMAIL ALERT] Đã gửi cảnh báo AQI tới {to_email}")
+            return True
+        else:
+            print(f"[EMAIL ALERT] Lỗi gửi email: {response.status_code} | {response.text}")
+            return False
+
+    except Exception as e:
+        print(f"[EMAIL ALERT] Lỗi hệ thống khi gửi email: {e}")
+        return False   
 
 @app.route('/api/request_password_reset', methods=['POST'])
 def request_OTP():

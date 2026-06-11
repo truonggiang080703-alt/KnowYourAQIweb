@@ -66,6 +66,62 @@ const i18n_dict = {
         "check_3": "Xem lịch sử dữ liệu và xu hướng ô nhiễm không khí",
         "check_4": "Quản lý trạm đo và thiết bị cá nhân",
 
+        // Cụm từ trong mục Cảnh báo
+        "alert_page_title": "Quản lý cảnh báo",
+        "alert_page_desc": "Theo dõi các cảnh báo chất lượng không khí, trạng thái trạm đo và các sự kiện vượt ngưỡng trong hệ thống KnowYourAQI.",
+        "alert_overview": "Tổng quan cảnh báo",
+        "total_alerts": "Tổng cảnh báo",
+        "new_alerts": "Chưa xử lý",
+        "dangerous_alerts": "Mức xấu / nguy hiểm",
+        "offline_alerts": "Trạm mất kết nối",
+
+        "alert_filter": "Bộ lọc cảnh báo",
+        "filter_by_station": "Lọc theo trạm đo",
+        "filter_by_status": "Lọc theo trạng thái",
+        "filter_by_level": "Lọc theo mức độ",
+        "filter_all": "Tất cả",
+        "filter_all_stations": "Tất cả trạm đo",
+
+        "alert_history": "Lịch sử cảnh báo",
+        "mark_all_read": "Đánh dấu tất cả đã xử lý",
+        "refresh_alerts": "Làm mới",
+        "no_alerts": "Chưa có cảnh báo nào",
+        "loading_alerts": "Đang tải dữ liệu cảnh báo...",
+
+        "alert_time": "Thời gian",
+        "alert_station": "Trạm đo",
+        "alert_type": "Loại cảnh báo",
+        "alert_level": "Mức độ",
+        "alert_content": "Nội dung",
+        "alert_status": "Trạng thái",
+        "alert_action": "Thao tác",
+
+        "status_new": "Chưa xử lý",
+        "status_acknowledged": "Đã xử lý",
+
+        "level_warning": "Cần chú ý",
+        "level_danger": "Xấu",
+        "level_critical": "Nguy hiểm",
+
+        "alert_type_aqi": "VN_AQI",
+        "alert_type_pm25": "PM2.5",
+        "alert_type_pm10": "PM10",
+        "alert_type_co2": "CO2",
+        "alert_type_co": "CO",
+        "alert_type_offline": "Mất kết nối",
+
+        "acknowledge_alert": "Đã xử lý",
+        "delete_alert": "Xóa",
+        "confirm_delete_alert": "Bạn có chắc chắn muốn xóa cảnh báo này không?",
+
+        "email_alert_setting": "Cảnh báo qua Email",
+        "email_alert_desc": "Hệ thống gửi email khi VN_AQI vượt ngưỡng xấu và nhắc lại sau mỗi 3 giờ nếu tình trạng ô nhiễm vẫn tiếp diễn.",
+        "aqi_bad_threshold": "Ngưỡng cảnh báo VN_AQI xấu",
+        "repeat_after_3h": "Nhắc lại sau mỗi 3 giờ nếu AQI vẫn trên ngưỡng",
+        "immediate_alert_desc": "Nếu chất lượng không khí chuyển từ mức bình thường sang mức xấu, hệ thống sẽ gửi email cảnh báo ngay lập tức.",
+        "auto_update_10s": "Tự cập nhật mỗi 10 giây",
+        "no_matching_alerts": "Không có cảnh báo phù hợp với bộ lọc hiện tại.",
+
         //Cụm từ trong Quản lý thiết bị
         "view_data": "Xem Dữ Liệu",
         "add_new_device": "Thêm Trạm Mới",
@@ -152,6 +208,62 @@ const i18n_dict = {
         "forgot_password": "Forgot Password" ,
         "restore_password": "Restore Password",
         "return_login": "Return Login Page",
+
+        // Alert page phrases
+        "alert_page_title": "Alert Management",
+        "alert_page_desc": "Monitor air quality alerts, station status, and threshold-exceeding events in the KnowYourAQI system.",
+        "alert_overview": "Alert Overview",
+        "total_alerts": "Total Alerts",
+        "new_alerts": "Unresolved",
+        "dangerous_alerts": "Poor / Dangerous Level",
+        "offline_alerts": "Offline Stations",
+
+        "alert_filter": "Alert Filter",
+        "filter_by_station": "Filter by Station",
+        "filter_by_status": "Filter by Status",
+        "filter_by_level": "Filter by Level",
+        "filter_all": "All",
+        "filter_all_stations": "All Stations",
+
+        "alert_history": "Alert History",
+        "mark_all_read": "Mark All as Resolved",
+        "refresh_alerts": "Refresh",
+        "no_alerts": "No alerts available",
+        "loading_alerts": "Loading alert data...",
+
+        "alert_time": "Time",
+        "alert_station": "Station",
+        "alert_type": "Alert Type",
+        "alert_level": "Level",
+        "alert_content": "Content",
+        "alert_status": "Status",
+        "alert_action": "Action",
+
+        "status_new": "Unresolved",
+        "status_acknowledged": "Resolved",
+
+        "level_warning": "Warning",
+        "level_danger": "Poor",
+        "level_critical": "Dangerous",
+
+        "alert_type_aqi": "VN_AQI",
+        "alert_type_pm25": "PM2.5",
+        "alert_type_pm10": "PM10",
+        "alert_type_co2": "CO2",
+        "alert_type_co": "CO",
+        "alert_type_offline": "Offline",
+
+        "acknowledge_alert": "Resolve",
+        "delete_alert": "Delete",
+        "confirm_delete_alert": "Are you sure you want to delete this alert?",
+
+        "email_alert_setting": "Email Alert",
+        "email_alert_desc": "The system sends an email when VN_AQI exceeds the poor air quality threshold and repeats the warning every 3 hours if pollution continues.",
+        "aqi_bad_threshold": "Poor VN_AQI Alert Threshold",
+        "repeat_after_3h": "Repeat every 3 hours if AQI remains above the threshold",
+        "immediate_alert_desc": "If air quality changes from normal to poor, the system will send an alert email immediately.",
+        "auto_update_10s": "Update every 10 seconds",
+        "no_matching_alerts": "No alerts match the current filter.",
 
         "view_data": "View Data",
         "add_new_device": "Add New Device",
@@ -241,6 +353,62 @@ const i18n_dict = {
         "check_2": "Alertes précoces en cas de mauvaise qualité de l'air",
         "check_3": "Consultation de l'historique des données et des tendances de pollution",
         "check_4": "Gestion des stations de mesure et des appareils personnels",
+
+        // Expressions de la page Alertes
+        "alert_page_title": "Gestion des alertes",
+        "alert_page_desc": "Suivez les alertes de qualité de l'air, l'état des stations et les événements dépassant les seuils dans le système KnowYourAQI.",
+        "alert_overview": "Vue d'ensemble des alertes",
+        "total_alerts": "Total des alertes",
+        "new_alerts": "Non traitées",
+        "dangerous_alerts": "Niveau mauvais / dangereux",
+        "offline_alerts": "Stations déconnectées",
+
+        "alert_filter": "Filtre des alertes",
+        "filter_by_station": "Filtrer par station",
+        "filter_by_status": "Filtrer par état",
+        "filter_by_level": "Filtrer par niveau",
+        "filter_all": "Tous",
+        "filter_all_stations": "Toutes les stations",
+
+        "alert_history": "Historique des alertes",
+        "mark_all_read": "Marquer tout comme traité",
+        "refresh_alerts": "Actualiser",
+        "no_alerts": "Aucune alerte disponible",
+        "loading_alerts": "Chargement des alertes...",
+
+        "alert_time": "Heure",
+        "alert_station": "Station",
+        "alert_type": "Type d'alerte",
+        "alert_level": "Niveau",
+        "alert_content": "Contenu",
+        "alert_status": "État",
+        "alert_action": "Action",
+
+        "status_new": "Non traitée",
+        "status_acknowledged": "Traitée",
+
+        "level_warning": "Attention",
+        "level_danger": "Mauvais",
+        "level_critical": "Dangereux",
+
+        "alert_type_aqi": "VN_AQI",
+        "alert_type_pm25": "PM2.5",
+        "alert_type_pm10": "PM10",
+        "alert_type_co2": "CO2",
+        "alert_type_co": "CO",
+        "alert_type_offline": "Déconnectée",
+
+        "acknowledge_alert": "Traiter",
+        "delete_alert": "Supprimer",
+        "confirm_delete_alert": "Voulez-vous vraiment supprimer cette alerte ?",
+
+        "email_alert_setting": "Alerte par e-mail",
+        "email_alert_desc": "Le système envoie un e-mail lorsque le VN_AQI dépasse le seuil de mauvaise qualité de l'air et répète l'alerte toutes les 3 heures si la pollution persiste.",
+        "aqi_bad_threshold": "Seuil d'alerte VN_AQI mauvais",
+        "repeat_after_3h": "Répéter toutes les 3 heures si l'AQI reste au-dessus du seuil",
+        "immediate_alert_desc": "Si la qualité de l'air passe d'un niveau normal à un niveau mauvais, le système enverra immédiatement un e-mail d'alerte.",
+        "auto_update_10s": "Mise à jour toutes les 10 secondes",
+        "no_matching_alerts": "Aucune alerte ne correspond au filtre actuel.",
 
         // Cụm từ trong Quản lý thiết bị
         "view_data": "Voir les données",

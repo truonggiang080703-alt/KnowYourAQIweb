@@ -154,6 +154,27 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 }).addTo(map);
 
+let trackingLine; // Biến toàn cục lưu đường thẳng
+
+function updateTrackingRoute(deviceId) {
+    fetch(`/api/tracking/${deviceId}`)
+    .then(response => response.json())
+    .then(data => {
+        const route = data.route; // Mảng tọa độ [[lat1, lng1], [lat2, lng2], ...]
+        
+        // Nếu đã có đường vẽ cũ thì xóa đi vẽ lại đường mới
+        if (trackingLine) {
+            map.removeLayer(trackingLine);
+        }
+        
+        // Vẽ đường màu xanh dương (blue), độ dày 4px
+        trackingLine = L.polyline(route, {color: 'blue', weight: 4}).addTo(map);
+        
+        // Tùy chọn: Tự động zoom bản đồ bao quát toàn bộ đường đi
+        // map.fitBounds(trackingLine.getBounds()); 
+    });
+}
+
 // 3. Gọi API để lấy tọa độ các trạm và cắm cờ lên bản đồ
 fetch('/api/map_data')
     .then(response => response.json())

@@ -1076,7 +1076,24 @@ def ai_status():
         "ai_load_error": ai_load_error
     })
 
-
+@app.route('/api/tracking/<device_id>', methods=['GET'])
+def get_device_tracking(device_id):
+    # Lấy dữ liệu tọa độ trong 1 giờ qua, sắp xếp từ cũ đến mới để vẽ đường đi
+    one_hour_ago = datetime.now() - timedelta(hours=1)
+    
+    # Giả sử bảng Database của bạn tên là SensorData
+    tracking_data = SensorData.query.filter(
+        SensorData.device_id == device_id,
+        SensorData.timestamp >= one_hour_ago
+    ).order_by(SensorData.timestamp.asc()).all()
+    
+    route_coords = []
+    for data in tracking_data:
+        # Loại bỏ các tọa độ nhiễu hoặc chưa bắt được GPS (0.0)
+        if data.lat != 0.0 and data.lng != 0.0:
+            route_coords.append([data.lat, data.lng])
+            
+    return jsonify({"route": route_coords})
 
 def calculate_vn_aqi_pm25(pm25_concentration):
     """

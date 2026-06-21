@@ -8,6 +8,8 @@ import math
 from openpyxl import Workbook, load_workbook
 from flask import Flask, request, jsonify, render_template, redirect, url_for, send_file
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import text
+from io import BytesIO
 from datetime import datetime, timedelta
 from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -217,8 +219,7 @@ with app.app_context():
         db.session.rollback()
         print("[DB] Lỗi khi thêm cột lat/lng:", e)
 
-        
-from app import app, db
+
 
 ALERT_COOLDOWN = 120  # giây
 last_alert_times = {}
@@ -1114,10 +1115,10 @@ def on_message(client, userdata, msg):
         device_id_from_mqtt = current_topic.split('/')[2]
 
         # Nếu thiết bị đã bị người dùng xóa, bỏ qua toàn bộ gói MQTT
-        with app.app_context():
-            if DeletedDevice.query.get(device_id_from_mqtt):
-                print(f"[MQTT] Bỏ qua dữ liệu từ thiết bị đã xóa: {device_id_from_mqtt}")
-                return
+        #with app.app_context():
+         #   if DeletedDevice.query.get(device_id_from_mqtt):
+          #      print(f"[MQTT] Bỏ qua dữ liệu từ thiết bị đã xóa: {device_id_from_mqtt}")
+           #     return
 
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         aqi_val = float(data.get('aqi', 0))
@@ -1183,16 +1184,7 @@ def on_message(client, userdata, msg):
 
             db.session.commit()
             # Sau khi commit thành công, mới có giá trị được
-            append_sensor_record_to_excel(new_record)
-            print(f"Đã lưu DB Postgres + lưu vào Excel: {timestamp} | AQI: {aqi_val}")
-
-        # 3. Logic cảnh báo 
-        with app.app_context():
-            device = Device.query.get(device_id_from_mqtt)
-
-            if device:
-                evaluate_measurement_alerts(device, data, timestamp)
-                db.session.commit()
+            print(f"Đã lưu DB Postgres: {timestamp} | AQI: {aqi_val}")
 
     except Exception as e:
         print("Lỗi khi xử lý gói tin MQTT:", e)
@@ -1205,65 +1197,63 @@ def export_excel(device_id):
     if not device or device.user_id != current_user.id:
         return jsonify({"success": False, "message": "Unauthorized"}), 403
 
-    filename = f"{safe_excel_filename(device_id)}_data.xlsx"
-    filepath = os.path.join(EXPORT_DIR, filename)
+    records = (
+        SensorData.query
+        .filter_by(device_id=device_id)
+        .order_by(SensorData.id.asc())
+        .all()
+    )
 
-    # Nếu file chưa tồn tại thì tạo từ database
-    if not os.path.exists(filepath):
-        records = (
-            SensorData.query
-            .filter_by(device_id=device_id)
-            .order_by(SensorData.id.asc())
-            .all()
-        )
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Sensor Data"
 
-        wb = Workbook()
-        ws = wb.active
-        ws.title = "Sensor Data"
+    ws.append([
+        "ID",
+        "Timestamp",
+        "Device ID",
+        "PM2.5",
+        "PM10",
+        "Temperature",
+        "Humidity",
+        "CO2",
+        "VN_AQI",
+        "CO",
+        "NO2",
+        "SO2",
+        "Latitude",
+        "Longitude"
+    ])
 
+    for r in records:
         ws.append([
-            "ID",
-            "Timestamp",
-            "Device ID",
-            "PM2.5",
-            "PM10",
-            "Temperature",
-            "Humidity",
-            "CO2",
-            "AQI",
-            "CO",
-            "NO2",
-            "SO2",
-            "Latitude",
-            "Longitude"
+            r.id,
+            r.timestamp,
+            r.device_id,
+            r.pm25,
+            r.pm10,
+            r.temp,
+            r.hum,
+            r.co2,
+            r.aqi,
+            r.co,
+            r.no2,
+            r.so2,
+            r.lat,
+            r.lng
         ])
 
-        for r in records:
-            ws.append([
-                r.id,
-                r.timestamp,
-                r.device_id,
-                r.pm25,
-                r.pm10,
-                r.temp,
-                r.hum,
-                r.co2,
-                r.aqi,
-                r.co,
-                r.no2,
-                r.so2,
-                r.lat,
-                r.lng
-            ])
-
-        wb.save(filepath)
+    output = BytesIO()
+    wb.save(output)
+    output.seek(0)
 
     return send_file(
-        filepath,
+        output,
         as_attachment=True,
-        download_name=filename,
+        download_name=f"{device_id}_data.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     )
+
 
 # Khởi tạo thợ săn MQTT
 mqtt_client = mqtt.Client()

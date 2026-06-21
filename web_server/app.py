@@ -207,6 +207,17 @@ def load_user(user_id):
 # Tạo bảng trong database nếu chưa có
 with app.app_context():
     db.create_all()
+
+    try:
+        db.session.execute(text("ALTER TABLE data ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION"))
+        db.session.execute(text("ALTER TABLE data ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION"))
+        db.session.commit()
+        print("[DB] Đã kiểm tra/thêm cột lat, lng cho bảng data.")
+    except Exception as e:
+        db.session.rollback()
+        print("[DB] Lỗi khi thêm cột lat/lng:", e)
+
+        
 from app import app, db
 
 ALERT_COOLDOWN = 120  # giây

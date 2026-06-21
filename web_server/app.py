@@ -205,6 +205,8 @@ def load_user(user_id):
         return None             
 
 # Tạo bảng trong database nếu chưa có
+with app.app_context():
+    db.create_all()
 from app import app, db
 
 ALERT_COOLDOWN = 120  # giây

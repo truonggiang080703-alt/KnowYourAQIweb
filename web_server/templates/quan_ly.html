@@ -2,9 +2,16 @@
 {% block title %}KnowYourAQI - Quản lý thiết bị{% endblock %}
 {% block content %}
 <div class="container mt-4">
-    <h3 class="fw-bold mb-4" style="font-family: 'iCielCadena', sans-serif;">
-        Trạm: <span class="text-primary" data-i18n="device"> {{ station_name }} </span>
-    </h3>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <h3 class="fw-bold mb-0" style="font-family: 'iCielCadena', sans-serif;">
+            Trạm: <span class="text-primary"> {{ station_name }} </span>
+        </h3>
+
+        <a href="/api/export_excel/{{ device_id }}" class="btn btn-outline-success rounded-pill fw-bold px-4">
+            <i class="fas fa-file-excel me-1"></i>
+            Tải dữ liệu Excel
+        </a>
+    </div>
 
     <div class="row justify-content-center mb-4">
         <div class="col-md-6 text-center">
@@ -107,6 +114,33 @@
         </div>
     </div>
 
+    <h4 class="fw-bold text-success mb-3 mt-4">
+        <i class="fas fa-location-dot me-2"></i>
+        Bản đồ vị trí trạm đo
+    </h4>
+
+    <div class="card shadow-sm rounded-4 border-0 mb-5">
+        <div class="card-header bg-white border-0 pt-4 px-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <h5 class="fw-bold text-primary mb-1">Theo dõi vị trí realtime</h5>
+                    <small class="text-muted">
+                        Marker sẽ tự cập nhật theo tọa độ GPS mới nhất của thiết bị.
+                    </small>
+                </div>
+
+                <button class="btn btn-outline-primary btn-sm rounded-pill fw-bold" onclick="focusDeviceMap()">
+                    <i class="fas fa-crosshairs me-1"></i>
+                    Đưa về vị trí hiện tại
+                </button>
+            </div>
+        </div>
+
+        <div class="card-body p-2">
+            <div id="singleDeviceMap" style="height: 450px; border-radius: 14px; z-index: 1;"></div>
+        </div>
+    </div>
+
     <h4 class="fw-bold text-success mb-3" data-i18n="graphic">Biểu đồ diễn biến môi trường</h4>
     <div class="row mb-5">
         <div class="col-md-6 mb-4 d-none" id="chart-container-pm25"> 
@@ -146,6 +180,125 @@
         </div>   
     </div>
 </div>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    const detailDeviceId = "{{ device_id }}";
+
+    let singleDeviceMap = null;
+    let singleDeviceMarker = null;
+    let singleDeviceTrack = null;
+    let latestDeviceLatLng = null;
+    let firstSingleMapLoad = true;
+
+    function initSingleDeviceMap() {
+        singleDeviceMap = L.map('singleDeviceMap').setView([21.0071, 105.8430], 15);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(singleDeviceMap);
+    }
+
+    function getDeviceStatusBadge(status) {
+        if (status === 'online') {
+            return '<span class="badge bg-success rounded-pill">Online</span>';
+        }
+        return '<span class="badge bg-danger rounded-pill">Offline</span>';
+    }
+
+    function updateSingleDevicePopup(locationData) {
+        const popupContent = `
+            <div class="text-center">
+                <h6 class="fw-bold text-primary mb-1">${locationData.device_name}</h6>
+                <small class="text-muted">ID: ${locationData.device_id}</small><br>
+                <div class="mt-2">${getDeviceStatusBadge(locationData.status)}</div>
+                <div class="small mt-2 text-start">
+                    <strong>VN_AQI:</strong> ${locationData.aqi ?? '--'}<br>
+                    <strong>PM2.5:</strong> ${locationData.pm25 ?? '--'} µg/m³<br>
+                    <strong>Lat:</strong> ${Number(locationData.lat).toFixed(6)}<br>
+                    <strong>Lng:</strong> ${Number(locationData.lng).toFixed(6)}<br>
+                    <strong>Cập nhật:</strong> ${locationData.timestamp ?? locationData.last_active ?? '--'}
+                </div>
+            </div>
+        `;
+
+        singleDeviceMarker.bindPopup(popupContent);
+    }
+
+    function loadSingleDeviceLocation() {
+        fetch(`/api/device_location/${detailDeviceId}?t=${Date.now()}`, { cache: "no-store" })
+            .then(res => res.json())
+            .then(data => {
+                if (!data.success) {
+                    console.warn("Thiết bị chưa có tọa độ GPS:", data.message);
+                    return;
+                }
+
+                latestDeviceLatLng = [data.lat, data.lng];
+
+                if (singleDeviceMarker) {
+                    singleDeviceMarker.setLatLng(latestDeviceLatLng);
+                } else {
+                    singleDeviceMarker = L.marker(latestDeviceLatLng).addTo(singleDeviceMap);
+                }
+
+                updateSingleDevicePopup(data);
+
+                if (firstSingleMapLoad) {
+                    singleDeviceMap.setView(latestDeviceLatLng, 17);
+                    firstSingleMapLoad = false;
+                }
+            })
+            .catch(err => console.error("Lỗi cập nhật vị trí thiết bị:", err));
+    }
+
+    function loadSingleDeviceTrack() {
+        fetch(`/api/device_track/${detailDeviceId}?t=${Date.now()}`, { cache: "no-store" })
+            .then(res => res.json())
+            .then(data => {
+                if (!data.success || !data.points || data.points.length === 0) {
+                    return;
+                }
+
+                const latlngs = data.points
+                    .filter(p => p.lat !== null && p.lng !== null)
+                    .map(p => [p.lat, p.lng]);
+
+                if (latlngs.length < 2) {
+                    return;
+                }
+
+                if (singleDeviceTrack) {
+                    singleDeviceTrack.setLatLngs(latlngs);
+                } else {
+                    singleDeviceTrack = L.polyline(latlngs, {
+                        weight: 4,
+                        opacity: 0.85
+                    }).addTo(singleDeviceMap);
+                }
+            })
+            .catch(err => console.error("Lỗi tải đường đi thiết bị:", err));
+    }
+
+    function updateSingleDeviceMap() {
+        loadSingleDeviceLocation();
+        loadSingleDeviceTrack();
+    }
+
+    function focusDeviceMap() {
+        if (latestDeviceLatLng && singleDeviceMap) {
+            singleDeviceMap.setView(latestDeviceLatLng, 17);
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        initSingleDeviceMap();
+        updateSingleDeviceMap();
+        setInterval(updateSingleDeviceMap, 5000);
+    });
+</script>
 
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 <script src="{{ url_for('static', filename='js/main.js') }}"></script>

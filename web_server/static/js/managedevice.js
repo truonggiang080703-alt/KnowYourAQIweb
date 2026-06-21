@@ -147,57 +147,110 @@ function updateDeviceStatuses() {
 
 // 1. Khởi tạo bản đồ, tâm mặc định đặt tại Đại học Bách Khoa Hà Nội
 // Tọa độ HUST: Vĩ độ 21.0071, Kinh độ 105.8430. Độ zoom: 14
+// ================= BẢN ĐỒ REALTIME + TRACKING =================
+
+// Tâm mặc định: Đại học Bách Khoa Hà Nội
 const map = L.map('stationMap').setView([21.0071, 105.8430], 14);
 
-// 2. Nạp giao diện đường phố từ OpenStreetMap
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    attribution: '© OpenStreetMap contributors'
 }).addTo(map);
 
-let trackingLine; // Biến toàn cục lưu đường thẳng
+// Lưu marker và đường đi của từng thiết bị
+const stationMarkers = {};
+const stationTracks = {};
+let firstMapFit = true;
 
-function updateTrackingRoute(deviceId) {
-    fetch(`/api/tracking/${deviceId}`)
-    .then(response => response.json())
-    .then(data => {
-        const route = data.route; // Mảng tọa độ [[lat1, lng1], [lat2, lng2], ...]
-        
-        // Nếu đã có đường vẽ cũ thì xóa đi vẽ lại đường mới
-        if (trackingLine) {
-            map.removeLayer(trackingLine);
-        }
-        
-        // Vẽ đường màu xanh dương (blue), độ dày 4px
-        trackingLine = L.polyline(route, {color: 'blue', weight: 4}).addTo(map);
-        
-        // Tùy chọn: Tự động zoom bản đồ bao quát toàn bộ đường đi
-        // map.fitBounds(trackingLine.getBounds()); 
-    });
+function getStatusBadge(status) {
+    if (status === 'online') {
+        return '<span class="badge bg-success mt-2">Đang hoạt động</span>';
+    }
+    return '<span class="badge bg-secondary mt-2">Mất kết nối</span>';
 }
 
-// 3. Gọi API để lấy tọa độ các trạm và cắm cờ lên bản đồ
-fetch('/api/map_data')
-    .then(response => response.json())
-    .then(data => {
-        data.forEach(station => {
-            // Cắm 1 cái cờ (marker) tại tọa độ của trạm
-            const marker = L.marker([station.lat, station.lng]).addTo(map);
-            
-            // Nội dung hiện ra khi click vào cái cờ
-            const popupContent = `
-                <div class="text-center">
-                    <h6 class="fw-bold mb-1 text-primary">${station.name}</h6>
-                    <small class="text-muted">Mã ID: ${station.id}</small><br>
-                    <span class="badge ${station.status === 'online' ? 'bg-success' : 'bg-secondary'} mt-2">
-                        ${station.status === 'online' ? 'Đang hoạt động' : 'Mất kết nối'}
-                    </span><br>
-                    <a href="/quan-ly/${station.id}" class="btn btn-sm btn-outline-primary mt-2" style="font-size: 0.8rem;">Xem số liệu</a>
-                </div>
-            `;
-            marker.bindPopup(popupContent);
-        });
-    })
-    .catch(error => console.error("Lỗi khi tải bản đồ:", error));
+function getAQIText(aqi) {
+    if (aqi === null || aqi === undefined) return '--';
+    return Number(aqi).toFixed(1);
+}
 
-updateDeviceStatuses(); // Gọi ngay khi trang tải xong để có trạng thái chính xác ngay từ đầu
-setInterval(updateDeviceStatuses, 5000);
+function updateStationPopup(marker, station) {
+    const popupContent = `
+        <div class="text-center">
+            <h6 class="fw-bold mb-1 text-primary">${station.name}</h6>
+            <small class="text-muted">Mã ID: ${station.id}</small><br>
+            ${getStatusBadge(station.status)}<br>
+            <div class="mt-2 small">
+                <strong>VN_AQI:</strong> ${getAQIText(station.aqi)}<br>
+                <strong>PM2.5:</strong> ${station.pm25 ?? '--'} µg/m³<br>
+                <strong>Cập nhật:</strong> ${station.last_active ?? '--'}
+            </div>
+            <a href="/quan-ly/${station.id}" class="btn btn-sm btn-outline-primary mt-2" style="font-size: 0.8rem;">Xem số liệu</a>
+            <a href="/api/export_excel/${station.id}" class="btn btn-sm btn-outline-success mt-2" style="font-size: 0.8rem;">Tải Excel</a>
+        </div>
+    `;
+
+    marker.bindPopup(popupContent);
+}
+
+function loadDeviceTrack(deviceId) {
+    return fetch(`/api/device_track/${deviceId}?t=${Date.now()}`, { cache: "no-store" })
+        .then(res => res.json())
+        .then(data => {
+            if (!data.success || !data.points || data.points.length === 0) {
+                return;
+            }
+
+            const latlngs = data.points
+                .filter(p => p.lat !== null && p.lng !== null)
+                .map(p => [p.lat, p.lng]);
+
+            if (latlngs.length < 2) {
+                return;
+            }
+
+            if (stationTracks[deviceId]) {
+                stationTracks[deviceId].setLatLngs(latlngs);
+            } else {
+                stationTracks[deviceId] = L.polyline(latlngs, {
+                    weight: 4,
+                    opacity: 0.8
+                }).addTo(map);
+            }
+        })
+        .catch(err => console.error("Lỗi tải track thiết bị:", err));
+}
+
+function updateRealtimeMap() {
+    fetch(`/api/map_data?t=${Date.now()}`, { cache: "no-store" })
+        .then(response => response.json())
+        .then(data => {
+            const bounds = [];
+
+            data.forEach(station => {
+                if (station.lat === null || station.lng === null) return;
+
+                const latlng = [station.lat, station.lng];
+                bounds.push(latlng);
+
+                if (stationMarkers[station.id]) {
+                    stationMarkers[station.id].setLatLng(latlng);
+                    updateStationPopup(stationMarkers[station.id], station);
+                } else {
+                    const marker = L.marker(latlng).addTo(map);
+                    stationMarkers[station.id] = marker;
+                    updateStationPopup(marker, station);
+                }
+
+                loadDeviceTrack(station.id);
+            });
+
+            if (firstMapFit && bounds.length > 0) {
+                map.fitBounds(bounds, { padding: [40, 40] });
+                firstMapFit = false;
+            }
+        })
+        .catch(error => console.error("Lỗi khi cập nhật bản đồ realtime:", error));
+}
+
+updateRealtimeMap();
+setInterval(updateRealtimeMap, 5000);

@@ -5,7 +5,8 @@ import json
 import paho.mqtt.client as mqtt
 import threading 
 import math 
-from flask import Flask, request, jsonify, render_template, redirect, url_for
+from openpyxl import Workbook, load_workbook
+from flask import Flask, request, jsonify, render_template, redirect, url_for, send_file
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime, timedelta
 from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
@@ -107,6 +108,9 @@ env_path = os.path.join(basedir, 'email.env') # 2. Ghép tên thư mục đó v�
 load_dotenv(env_path) # 3. Đánh thức file .env bằng đường dẫn đích danh vừa tạo
 load_dotenv() 
 
+EXPORT_DIR = os.path.join(basedir, "exports")
+os.makedirs(EXPORT_DIR, exist_ok=True)
+
 # Sau đó mới lấy biến ra
 SENDER_EMAIL = os.getenv("EMAIL_USER")
 APP_PASSWORD = os.getenv("EMAIL_PASS")
@@ -136,6 +140,8 @@ class SensorData(db.Model):
     co = db.Column(db.Float, nullable=True)
     no2 = db.Column(db.Float, nullable=True)
     so2 = db.Column(db.Float, nullable=True)
+    lat = db.Column(db.Float, nullable=True)
+    lng = db.Column(db.Float, nullable=True)
 
 class Device(db.Model):
     __tablename__ = 'devices'
@@ -146,6 +152,13 @@ class Device(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'))
     lat = db.Column(db.Float, nullable=True) 
     lng = db.Column(db.Float, nullable=True)
+
+class DeletedDevice(db.Model):
+    __tablename__ = 'deleted_devices'
+
+    id = db.Column(db.String(50), primary_key=True)
+    deleted_at = db.Column(db.DateTime, default=datetime.now)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
 
 class User(UserMixin, db.Model):
     __tablename__ = 'users'
@@ -192,6 +205,7 @@ def load_user(user_id):
         return None             
 
 # Tạo bảng trong database nếu chưa có
+from app import app, db
 with app.app_context():
     db.create_all()
 ALERT_COOLDOWN = 120  # giây
@@ -434,6 +448,11 @@ def add_device():
     data = request.json
     new_id = data.get('id').strip() 
     new_name = data.get('name').strip()
+    # Nếu thiết bị từng bị xóa/chặn, khi người dùng thêm lại thì bỏ khỏi danh sách chặn
+    blocked = DeletedDevice.query.get(new_id)
+    if blocked:
+        db.session.delete(blocked)
+        db.session.commit()
 
     existing_device = Device.query.get(new_id)
     if existing_device:
@@ -465,25 +484,43 @@ def update_device_name():
         return jsonify({"success": True})
     return jsonify({"success": False, "message": "Device not found"})
 
-# API: Xóa thiết bị và toàn bộ dữ liệu của nó
 @app.route('/api/delete_device', methods=['POST'])
 @login_required
 def delete_device():
     data = request.json
     device_id = data.get('id')
-    
-    device = Device.query.get(device_id)
-    if device:
-        if device.user_id != current_user.id:
-            return jsonify({"success": False, "message": "Unauthorized"})
-        SensorData.query.filter_by(device_id=device_id).delete()
 
-        db.session.delete(device)
-        db.session.commit()
-        
-        return jsonify({"success": True})
-        
-    return jsonify({"success": False, "message": "Không tìm thấy thiết bị để xóa!"})
+    device = Device.query.get(device_id)
+
+    if not device:
+        return jsonify({"success": False, "message": "Không tìm thấy thiết bị để xóa!"})
+
+    if device.user_id != current_user.id:
+        return jsonify({"success": False, "message": "Unauthorized"}), 403
+
+    # 1. Đưa thiết bị vào danh sách chặn để MQTT không tự tạo lại
+    if not DeletedDevice.query.get(device_id):
+        blocked = DeletedDevice(
+            id=device_id,
+            user_id=current_user.id
+        )
+        db.session.add(blocked)
+
+    # 2. Xóa dữ liệu đo của thiết bị
+    SensorData.query.filter_by(device_id=device_id).delete()
+
+    # 3. Nếu bạn đã thêm bảng Alert thì xóa cảnh báo liên quan
+    try:
+        Alert.query.filter_by(device_id=device_id).delete()
+    except Exception:
+        pass
+
+    # 4. Xóa thiết bị
+    db.session.delete(device)
+    db.session.commit()
+
+    return jsonify({"success": True, "message": "Đã xóa thiết bị và chặn MQTT tạo lại."})
+
 
 # API: Trả về dữ liệu chi tiết của MỘT trạm cụ thể để vẽ biểu đồ
 @app.route('/api/data/<device_id>')
@@ -538,24 +575,114 @@ def get_statuses():
         status_dict[d.id] = d.status 
     return jsonify(status_dict)
 
+@app.route('/api/device_location/<device_id>')
+@login_required
+def device_location(device_id):
+    device = Device.query.get(device_id)
+
+    if not device or device.user_id != current_user.id:
+        return jsonify({"success": False, "message": "Unauthorized"}), 403
+
+    latest = (
+        SensorData.query
+        .filter_by(device_id=device_id)
+        .filter(SensorData.lat.isnot(None), SensorData.lng.isnot(None))
+        .order_by(SensorData.id.desc())
+        .first()
+    )
+
+    if latest:
+        lat = latest.lat
+        lng = latest.lng
+        timestamp = latest.timestamp
+        aqi = latest.aqi
+        pm25 = latest.pm25
+    else:
+        lat = device.lat
+        lng = device.lng
+        timestamp = device.last_active.strftime("%Y-%m-%d %H:%M:%S") if device.last_active else None
+        aqi = None
+        pm25 = None
+
+    if lat is None or lng is None:
+        return jsonify({
+            "success": False,
+            "message": "Thiết bị chưa có dữ liệu GPS."
+        }), 404
+
+    return jsonify({
+        "success": True,
+        "device_id": device.id,
+        "device_name": device.name,
+        "lat": lat,
+        "lng": lng,
+        "status": device.status,
+        "last_active": device.last_active.strftime("%Y-%m-%d %H:%M:%S") if device.last_active else None,
+        "timestamp": timestamp,
+        "aqi": aqi,
+        "pm25": pm25
+    })
+
+@app.route('/api/device_track/<device_id>')
+@login_required
+def device_track(device_id):
+    device = Device.query.get(device_id)
+
+    if not device or device.user_id != current_user.id:
+        return jsonify({"success": False, "message": "Unauthorized"}), 403
+
+    records = (
+        SensorData.query
+        .filter_by(device_id=device_id)
+        .filter(SensorData.lat.isnot(None), SensorData.lng.isnot(None))
+        .order_by(SensorData.id.asc())
+        .limit(1000)
+        .all()
+    )
+
+    points = []
+
+    for r in records:
+        points.append({
+            "timestamp": r.timestamp,
+            "lat": r.lat,
+            "lng": r.lng,
+            "aqi": r.aqi,
+            "pm25": r.pm25
+        })
+
+    return jsonify({
+        "success": True,
+        "device_id": device_id,
+        "points": points
+    })
+
 @app.route('/api/map_data')
 @login_required
 def map_data():
-    # Chỉ lấy các trạm thuộc sở hữu của user này
     devices = Device.query.filter_by(user_id=current_user.id).all()
     result = []
-    
+
     for d in devices:
-        # Chỉ đẩy lên bản đồ những trạm ĐÃ CÓ tọa độ
+        latest = (
+            SensorData.query
+            .filter_by(device_id=d.id)
+            .order_by(SensorData.id.desc())
+            .first()
+        )
+
         if d.lat is not None and d.lng is not None:
             result.append({
                 "id": d.id,
                 "name": d.name,
                 "lat": d.lat,
                 "lng": d.lng,
-                "status": d.status
+                "status": d.status,
+                "last_active": d.last_active.strftime("%Y-%m-%d %H:%M:%S") if d.last_active else None,
+                "aqi": latest.aqi if latest else None,
+                "pm25": latest.pm25 if latest else None
             })
-            
+
     return jsonify(result)
 
 def generate_otp():
@@ -907,6 +1034,64 @@ def evaluate_measurement_alerts(device, data, timestamp):
             threshold=threshold
         )
 
+def safe_excel_filename(device_id):
+    return "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in device_id)
+
+
+def append_sensor_record_to_excel(record):
+    try:
+        filename = f"{safe_excel_filename(record.device_id)}_data.xlsx"
+        filepath = os.path.join(EXPORT_DIR, filename)
+
+        headers = [
+            "ID",
+            "Timestamp",
+            "Device ID",
+            "PM2.5",
+            "PM10",
+            "Temperature",
+            "Humidity",
+            "CO2",
+            "AQI",
+            "CO",
+            "NO2",
+            "SO2",
+            "Latitude",
+            "Longitude"
+        ]
+
+        if not os.path.exists(filepath):
+            wb = Workbook()
+            ws = wb.active
+            ws.title = "Sensor Data"
+            ws.append(headers)
+            wb.save(filepath)
+
+        wb = load_workbook(filepath)
+        ws = wb.active
+
+        ws.append([
+            record.id,
+            record.timestamp,
+            record.device_id,
+            record.pm25,
+            record.pm10,
+            record.temp,
+            record.hum,
+            record.co2,
+            record.aqi,
+            record.co,
+            record.no2,
+            record.so2,
+            record.lat,
+            record.lng
+        ])
+
+        wb.save(filepath)
+
+    except Exception as e:
+        print(f"[EXCEL] Lỗi ghi file Excel: {e}")
+
 def on_message(client, userdata, msg):
     global last_alert_time
     try:
@@ -915,6 +1100,12 @@ def on_message(client, userdata, msg):
 
         current_topic = msg.topic
         device_id_from_mqtt = current_topic.split('/')[2]
+
+        # Nếu thiết bị đã bị người dùng xóa, bỏ qua toàn bộ gói MQTT
+        with app.app_context():
+            if DeletedDevice.query.get(device_id_from_mqtt):
+                print(f"[MQTT] Bỏ qua dữ liệu từ thiết bị đã xóa: {device_id_from_mqtt}")
+                return
 
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         aqi_val = float(data.get('aqi', 0))
@@ -927,6 +1118,13 @@ def on_message(client, userdata, msg):
             # Lấy tọa độ từ gói tin MQTT (nếu có)
             new_lat = data.get('lat')
             new_lng = data.get('lng')
+
+            try:
+                new_lat = float(new_lat) if new_lat is not None else None
+                new_lng = float(new_lng) if new_lng is not None else None
+            except:
+                new_lat = None
+                new_lng = None
 
             if not device:
                 # TRƯỜNG HỢP 1: Trạm hoàn toàn mới, lần đầu kết nối
@@ -961,7 +1159,9 @@ def on_message(client, userdata, msg):
                 aqi=data.get('aqi'),
                 co=data.get('co'),
                 no2=data.get('no2'),
-                so2=data.get('so2')
+                so2=data.get('so2'),
+                lat=new_lat,
+                lng=new_lng
             )
             db.session.add(new_record)
             # Kiểm tra và tạo cảnh báo web nếu dữ liệu vượt ngưỡng
@@ -970,7 +1170,9 @@ def on_message(client, userdata, msg):
                 evaluate_measurement_alerts(device_for_alert, data, timestamp)
 
             db.session.commit()
-            print(f"Đã lưu DB Postgres: {timestamp} | AQI: {aqi_val}")
+            # Sau khi commit thành công, mới có giá trị được
+            append_sensor_record_to_excel(new_record)
+            print(f"Đã lưu DB Postgres + lưu vào Excel: {timestamp} | AQI: {aqi_val}")
 
         # 3. Logic cảnh báo 
         with app.app_context():
@@ -982,6 +1184,74 @@ def on_message(client, userdata, msg):
 
     except Exception as e:
         print("Lỗi khi xử lý gói tin MQTT:", e)
+
+@app.route('/api/export_excel/<device_id>')
+@login_required
+def export_excel(device_id):
+    device = Device.query.get(device_id)
+
+    if not device or device.user_id != current_user.id:
+        return jsonify({"success": False, "message": "Unauthorized"}), 403
+
+    filename = f"{safe_excel_filename(device_id)}_data.xlsx"
+    filepath = os.path.join(EXPORT_DIR, filename)
+
+    # Nếu file chưa tồn tại thì tạo từ database
+    if not os.path.exists(filepath):
+        records = (
+            SensorData.query
+            .filter_by(device_id=device_id)
+            .order_by(SensorData.id.asc())
+            .all()
+        )
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Sensor Data"
+
+        ws.append([
+            "ID",
+            "Timestamp",
+            "Device ID",
+            "PM2.5",
+            "PM10",
+            "Temperature",
+            "Humidity",
+            "CO2",
+            "AQI",
+            "CO",
+            "NO2",
+            "SO2",
+            "Latitude",
+            "Longitude"
+        ])
+
+        for r in records:
+            ws.append([
+                r.id,
+                r.timestamp,
+                r.device_id,
+                r.pm25,
+                r.pm10,
+                r.temp,
+                r.hum,
+                r.co2,
+                r.aqi,
+                r.co,
+                r.no2,
+                r.so2,
+                r.lat,
+                r.lng
+            ])
+
+        wb.save(filepath)
+
+    return send_file(
+        filepath,
+        as_attachment=True,
+        download_name=filename,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
 
 # Khởi tạo thợ săn MQTT
 mqtt_client = mqtt.Client()

@@ -206,8 +206,7 @@ def load_user(user_id):
 
 # Tạo bảng trong database nếu chưa có
 from app import app, db
-with app.app_context():
-    db.create_all()
+
 ALERT_COOLDOWN = 120  # giây
 last_alert_times = {}
 # -- CẤU HÌNH CẢNH BÁO EMAIL AQI --

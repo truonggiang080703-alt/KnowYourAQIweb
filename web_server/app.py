@@ -942,10 +942,10 @@ ALERT_RULES = {
     },
     "co": {
         "label": "CO",
-        "unit": "ppm",
-        "warning": 9,
-        "danger": 15,
-        "critical": 30
+        "unit": "µg/m³",
+        "warning": 10000,
+        "danger": 30000,
+        "critical": 60000
     }
 }
 

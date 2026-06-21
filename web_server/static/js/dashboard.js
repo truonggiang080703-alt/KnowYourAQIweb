@@ -58,7 +58,7 @@ function initCharts() {
     if (ctxCo2) co2Chart = new Chart(ctxCo2.getContext('2d'), createChartConfig('CO2', '#198754', 'ppm'));
     if (ctxTempHum) tempHumChart = new Chart(ctxTempHum.getContext('2d'), createChartConfig('Nhiệt độ', '#0dcaf0', '°C'));
     
-    if (ctxCo) coChart = new Chart(ctxCo.getContext('2d'), createChartConfig('CO', '#6c757d', 'ppm'));
+    if (ctxCo) coChart = new Chart(ctxCo.getContext('2d'), createChartConfig('CO', '#6c757d', 'µg/m³'));
     if (ctxNo2) no2Chart = new Chart(ctxNo2.getContext('2d'), createChartConfig('NO2', '#d63384', 'ppm'));
     if (ctxSo2) so2Chart = new Chart(ctxSo2.getContext('2d'), createChartConfig('SO2', '#ffc107', 'ppm'));
 }

@@ -20,7 +20,7 @@
                     <thead class="table-light">
                         <tr>
                             <th>Mốc thời gian</th>
-                            <th>Nồng độ PM2.5 (µg/m³)</th>
+                            <th>Chỉ số VN_AQI</th>
                             <th>Đánh giá rủi ro</th>
                         </tr>
                     </thead>
@@ -46,9 +46,9 @@
             .then(res => res.json())
             .then(data => {
                 if(data.status === 'success') {
-                    let h1 = data.predictions.hour_1;
-                    let h2 = data.predictions.hour_2;
-                    let h3 = data.predictions.hour_3;
+                    let pm1 = data.predictions.hour_1.aqi;
+                    let pm2 = data.predictions.hour_2.aqi;
+                    let pm3 = data.predictions.hour_3.aqi;
 
                     document.getElementById('detail-forecast-table').innerHTML = `
                         <tr>

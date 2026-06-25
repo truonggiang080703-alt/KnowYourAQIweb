@@ -227,6 +227,10 @@ last_alert_times = {}
 AQI_EMAIL_THRESHOLD = 150
 AQI_EMAIL_REPEAT_INTERVAL = 3 * 60 * 60  # 3 giờ, tính bằng giây
 aqi_email_states = {}
+# ===== CẤU HÌNH GOM DỮ LIỆU RAW THÀNH DỮ LIỆU GIỜ =====
+RAW_RECORDS_PER_HOUR = 120   # 120 bản ghi x 30 giây = 1 giờ
+N_PAST_HOURS = 24            # LSTM cần 24 mốc giờ quá khứ
+AI_NUM_FEATURES = 4          # [PM25, PM10, CO, Temp, Hum]
 
 @app.route('/')
 def index():
@@ -1407,6 +1411,91 @@ def calculate_vn_aqi_pm25(pm25_concentration):
 
     return {"aqi": 0, "level": "Lỗi dữ liệu", "color": "#808080"}
 
+def build_hourly_groups_from_raw_records(device_id):
+    """
+    Gom dữ liệu raw của thiết bị thành dữ liệu giờ. Do thời gian không kịp nên sẽ triển khai theo cách này.
+    Quy ước:
+    - 120 bản ghi raw = 1 giờ
+    - Nhóm chưa đủ 120 bản ghi gần hiện tại sẽ bị bỏ qua
+    - Chỉ dùng các nhóm đã đủ 120 bản ghi
+    - Lấy 24 nhóm giờ gần nhất để đưa vào LSTM
+    """
+
+    # Lấy dư dữ liệu để đủ 24 nhóm giờ + 1 nhóm hiện tại có thể chưa đủ
+    raw_limit = RAW_RECORDS_PER_HOUR * (N_PAST_HOURS + 1)
+
+    records = (
+        SensorData.query
+        .filter_by(device_id=device_id)
+        .order_by(SensorData.id.desc())
+        .limit(raw_limit)
+        .all()
+    )
+
+    if not records:
+        return [], 0, 0, True
+
+    # Đưa về thứ tự thời gian cũ -> mới
+    records.reverse()
+
+    # Nếu nhóm cuối cùng chưa đủ 120 bản ghi thì bỏ nhóm đó
+    full_group_count = len(records) // RAW_RECORDS_PER_HOUR
+
+    if full_group_count == 0:
+        return [], len(records), 0, True
+
+    usable_count = full_group_count * RAW_RECORDS_PER_HOUR
+    records = records[-usable_count:]
+
+    hourly_data = []
+
+    for i in range(0, len(records), RAW_RECORDS_PER_HOUR):
+        group = records[i:i + RAW_RECORDS_PER_HOUR]
+
+        if len(group) < RAW_RECORDS_PER_HOUR:
+            continue
+
+        pm25_vals = [float(r.pm25) for r in group if r.pm25 is not None]
+        pm10_vals = [float(r.pm10) for r in group if r.pm10 is not None]
+        temp_vals = [float(r.temp) for r in group if r.temp is not None]
+        hum_vals  = [float(r.hum) for r in group if r.hum is not None]
+
+        co_vals = []
+        for r in group:
+            if r.co is not None:
+                co_vals.append(float(r.co))
+            elif r.co2 is not None:
+                co_vals.append(float(r.co2) / 100.0)
+            else:
+                co_vals.append(0.0)
+
+        # Nếu nhóm này thiếu PM2.5 thì bỏ, vì PM2.5 là biến mục tiêu chính
+        if len(pm25_vals) == 0:
+            continue
+
+        hourly_row = [
+            float(np.mean(pm25_vals)),
+            float(np.mean(pm10_vals)) if pm10_vals else 0.0,
+            float(np.mean(co_vals)) if co_vals else 0.0,
+            float(np.mean(temp_vals)) if temp_vals else 0.0,
+            float(np.mean(hum_vals)) if hum_vals else 0.0
+        ]
+
+        hourly_data.append(hourly_row)
+
+    # Lấy 24 nhóm giờ gần nhất
+    hourly_data = hourly_data[-N_PAST_HOURS:]
+
+    is_cold_start = len(hourly_data) < N_PAST_HOURS
+
+    # Nếu có ít hơn 24 nhóm giờ hoàn chỉnh, vẫn cho demo bằng cách padding nhóm giờ cũ nhất
+    if len(hourly_data) > 0 and len(hourly_data) < N_PAST_HOURS:
+        missing = N_PAST_HOURS - len(hourly_data)
+        first_hour = hourly_data[0]
+        hourly_data = [first_hour] * missing + hourly_data
+
+    return hourly_data, len(records), full_group_count, is_cold_start
+
 @app.route('/api/predict-aqi', methods=['GET'])
 @login_required
 def get_aqi_prediction():
@@ -1427,43 +1516,24 @@ def get_aqi_prediction():
                 "message": "Bạn không có quyền truy cập trạm này"
             }), 403
         
-        records = SensorData.query.filter_by(device_id=device_id).order_by(SensorData.id.desc()).limit(24).all()
-        
-        # Lật ngược mảng lại để đúng thứ tự thời gian (từ cũ đến mới)
-        records.reverse()
+        # 3. Gom dữ liệu raw 30 giây thành dữ liệu trung bình theo giờ
+        past_data, raw_records_used, full_hour_groups, is_cold_start = build_hourly_groups_from_raw_records(device_id)
 
-        # 3. Xây dựng mảng 5 cột chuẩn xác: [PM25, PM10, CO, Temp, Hum]
-        past_data = []
-        for r in records:
-            # Sửa lỗi lệch dữ liệu: Tạm thời lấy CO2 chia 100 để giả lập CO (hoặc gán = 0)
-            co_value = r.co if r.co is not None else (r.co2 / 100 if r.co2 else 0.0)
-            
-            past_data.append([
-                r.pm25 if r.pm25 is not None else 0,
-                r.pm10 if r.pm10 is not None else 0,
-                co_value,
-                r.temp if r.temp is not None else 0,
-                r.hum if r.hum is not None else 0
-            ])
-
-        # 4. Kỹ thuật "Nhân bản" (Padding) để trị dứt điểm bệnh Cold Start
         if len(past_data) == 0:
             return jsonify({
                 "status": "error",
-                "message": f"Trạm {device_id} chưa có dữ liệu đo đầu tiên"
+                "message": (
+                    f"Trạm {device_id} chưa có đủ dữ liệu để tạo 1 nhóm giờ hoàn chỉnh. "
+                    f"Cần tối thiểu {RAW_RECORDS_PER_HOUR} bản ghi raw."
+                )
             }), 400
-
-        if len(past_data) < 24:
-            missing_rows = 24 - len(past_data)
-            current_row = past_data[-1]
-            past_data = [current_row] * missing_rows + past_data
 
         past_24h_array = np.array(past_data, dtype=np.float32)
         
-        # 5. Gọi hàm dự báo AI (đã dùng TFLite siêu nhẹ)
+        # 4. Gọi hàm dự báo AI (đã dùng TFLite siêu nhẹ)
         forecast_results = predict_next_3_hours(past_24h_array)
         
-        # 6. Trả kết quả JSON về cho giao diện Web hiển thị lên đồ thị
+        # 5. Trả kết quả JSON về cho giao diện Web hiển thị lên đồ thị
         pm25_h1 = round(float(forecast_results[0]), 2)
         pm25_h2 = round(float(forecast_results[1]), 2)
         pm25_h3 = round(float(forecast_results[2]), 2)
@@ -1478,8 +1548,11 @@ def get_aqi_prediction():
             "source_parameter": "PM2.5",
             "pm25_unit": "µg/m³",
             "aqi_unit": "index",
-            "data_points_used": len(records),
-            "is_cold_start": len(records) < 24,
+            "raw_records_used": raw_records_used,
+            "full_hour_groups": full_hour_groups,
+            "hour_groups_used_for_ai": len(past_data),
+            "is_cold_start": is_cold_start,
+            "grouping_note": f"120 bản ghi raw được lấy trung bình thành 1 mốc giờ. Nhóm hiện tại chưa đủ 120 bản ghi sẽ chưa được sử dụng.",
             "predictions": {
                 "hour_1": {
                     "pm25": pm25_h1,

@@ -1413,47 +1413,39 @@ def calculate_vn_aqi_pm25(pm25_concentration):
 
 def build_hourly_groups_from_raw_records(device_id):
     """
-    Gom dữ liệu raw của thiết bị thành dữ liệu giờ. Do thời gian không kịp nên sẽ triển khai theo cách này.
+    Gom dữ liệu raw thành dữ liệu giờ theo đúng mốc ban đầu. Do thowfiời  kghioaonng kịp triển khai nên phải dùng cách này.
+
     Quy ước:
     - 120 bản ghi raw = 1 giờ
-    - Nhóm chưa đủ 120 bản ghi gần hiện tại sẽ bị bỏ qua
-    - Chỉ dùng các nhóm đã đủ 120 bản ghi
-    - Lấy 24 nhóm giờ gần nhất để đưa vào LSTM
+    - Chia nhóm từ bản ghi đầu tiên của thiết bị
+    - Nhóm cuối nếu chưa đủ 120 bản ghi thì bỏ qua
+    - Lấy 24 nhóm giờ hoàn chỉnh gần nhất để đưa vào LSTM
     """
-
-    # Lấy dư dữ liệu để đủ 24 nhóm giờ + 1 nhóm hiện tại có thể chưa đủ
-    raw_limit = RAW_RECORDS_PER_HOUR * (N_PAST_HOURS + 1)
 
     records = (
         SensorData.query
         .filter_by(device_id=device_id)
-        .order_by(SensorData.id.desc())
-        .limit(raw_limit)
+        .order_by(SensorData.id.asc())
         .all()
     )
 
-    if not records:
-        return [], 0, 0, True
+    total_raw_records = len(records)
 
-    # Đưa về thứ tự thời gian cũ -> mới
-    records.reverse()
+    if total_raw_records < RAW_RECORDS_PER_HOUR:
+        return [], total_raw_records, 0, True
 
-    # Nếu nhóm cuối cùng chưa đủ 120 bản ghi thì bỏ nhóm đó
-    full_group_count = len(records) // RAW_RECORDS_PER_HOUR
-
-    if full_group_count == 0:
-        return [], len(records), 0, True
-
+    full_group_count = total_raw_records // RAW_RECORDS_PER_HOUR
     usable_count = full_group_count * RAW_RECORDS_PER_HOUR
-    records = records[-usable_count:]
+
+    # Chỉ dùng các bản ghi thuộc nhóm đã đủ 120
+    records = records[:usable_count]
 
     hourly_data = []
 
-    for i in range(0, len(records), RAW_RECORDS_PER_HOUR):
-        group = records[i:i + RAW_RECORDS_PER_HOUR]
-
-        if len(group) < RAW_RECORDS_PER_HOUR:
-            continue
+    for group_idx in range(full_group_count):
+        start = group_idx * RAW_RECORDS_PER_HOUR
+        end = start + RAW_RECORDS_PER_HOUR
+        group = records[start:end]
 
         pm25_vals = [float(r.pm25) for r in group if r.pm25 is not None]
         pm10_vals = [float(r.pm10) for r in group if r.pm10 is not None]
@@ -1469,7 +1461,7 @@ def build_hourly_groups_from_raw_records(device_id):
             else:
                 co_vals.append(0.0)
 
-        # Nếu nhóm này thiếu PM2.5 thì bỏ, vì PM2.5 là biến mục tiêu chính
+        # Nếu nhóm không có PM2.5 thì bỏ qua
         if len(pm25_vals) == 0:
             continue
 
@@ -1483,18 +1475,18 @@ def build_hourly_groups_from_raw_records(device_id):
 
         hourly_data.append(hourly_row)
 
-    # Lấy 24 nhóm giờ gần nhất
+    # Lấy 24 nhóm giờ hoàn chỉnh gần nhất
     hourly_data = hourly_data[-N_PAST_HOURS:]
 
     is_cold_start = len(hourly_data) < N_PAST_HOURS
 
-    # Nếu có ít hơn 24 nhóm giờ hoàn chỉnh, vẫn cho demo bằng cách padding nhóm giờ cũ nhất
+    # Nếu chưa đủ 24 nhóm giờ thì padding nhóm giờ cũ nhất để vẫn demo được
     if len(hourly_data) > 0 and len(hourly_data) < N_PAST_HOURS:
         missing = N_PAST_HOURS - len(hourly_data)
         first_hour = hourly_data[0]
         hourly_data = [first_hour] * missing + hourly_data
 
-    return hourly_data, len(records), full_group_count, is_cold_start
+    return hourly_data, total_raw_records, full_group_count, is_cold_start
 
 @app.route('/api/predict-aqi', methods=['GET'])
 @login_required

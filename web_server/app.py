@@ -293,6 +293,12 @@ def register():
 def forgot_password():
     return render_template('forgot_password.html')
 
+@app.route('/health')
+def health_check():
+    return jsonify({
+        "status": "ok",
+        "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    })
 
 
 @app.route('/api/register', methods=['POST'])

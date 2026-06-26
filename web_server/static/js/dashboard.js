@@ -221,40 +221,34 @@ function fetchData() {
 }
 
 function loadForecastSummary() {
-    fetch(`/api/predict-aqi?device_id=${currentDeviceId}&t=${Date.now()}`, { cache: "no-store" })
+    // 1. Gọi API dự báo Bụi 
+     fetch(`/api/predict-aqi?device_id=${currentDeviceId}&t=${new Date().getTime()}`, { cache: "no-store" })
         .then(res => res.json())
         .then(data => {
-            console.log("Forecast summary:", data);
-
             if (data.status === 'success') {
                 document.getElementById('forecast-aqi-1').innerText = data.predictions.hour_1.aqi;
                 document.getElementById('forecast-aqi-2').innerText = data.predictions.hour_2.aqi;
                 document.getElementById('forecast-aqi-3').innerText = data.predictions.hour_3.aqi;
 
-                // Đổi nhãn để không hiểu nhầm là 3 giờ thật
-                document.getElementById('time-h1').innerText = 'Lần đo tới';
-                document.getElementById('time-h2').innerText = '+2 lần đo';
-                document.getElementById('time-h3').innerText = '+3 lần đo';
-            } else {
-                document.getElementById('forecast-aqi-1').innerText = '--';
-                document.getElementById('forecast-aqi-2').innerText = '--';
-                document.getElementById('forecast-aqi-3').innerText = '--';
-                console.warn("Không dự báo được:", data.message);
+                document.getElementById('forecast-aqi-1').style.color = data.predictions.hour_1.color;
+                document.getElementById('forecast-aqi-2').style.color = data.predictions.hour_2.color;
+                document.getElementById('forecast-aqi-3').style.color = data.predictions.hour_3.color;
             }
-        })
-        .catch(err => console.error("Lỗi gọi API dự báo:", err));
+        });
 
-    fetch(`/api/weather-forecast?t=${Date.now()}`, { cache: "no-store" })
+    // 2. Gọi API dự báo Thời tiết (Nhiệt độ)
+    fetch(`/api/weather-forecast`)
         .then(res => res.json())
         .then(data => {
-            if (data.status === 'success') {
-                let temp = data.temperature;
+            if(data.status === 'success') {
+                let temp = data.temperature; // Nhiệt độ độ C
+                
+                // Gắn nhiệt độ chuẩn xác vào các mốc thời gian
                 document.getElementById('forecast-temp-1').innerText = temp;
                 document.getElementById('forecast-temp-2').innerText = temp;
                 document.getElementById('forecast-temp-3').innerText = temp;
             }
-        })
-        .catch(err => console.error("Lỗi gọi API thời tiết:", err));
+        });
 }
 document.addEventListener("DOMContentLoaded", loadForecastSummary);
 

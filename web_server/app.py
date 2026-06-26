@@ -1498,6 +1498,7 @@ def build_hourly_groups_from_raw_records(device_id):
 @login_required
 def get_aqi_prediction():
     try:
+        # 1. Lấy mã trạm từ URL (Ví dụ web gọi: /api/predict-aqi?device_id=FAKE_001)
         device_id = request.args.get('device_id')
 
         if not device_id:
@@ -1512,88 +1513,65 @@ def get_aqi_prediction():
                 "status": "error",
                 "message": "Bạn không có quyền truy cập trạm này"
             }), 403
+        
+        # 3. Gom dữ liệu raw 30 giây thành dữ liệu trung bình theo giờ
+        past_data, raw_records_used, full_hour_groups, is_cold_start = build_hourly_groups_from_raw_records(device_id)
 
-        # LẤY 24 BẢN GHI THÔ MỚI NHẤT, KHÔNG GOM NHÓM
-        records = (
-            SensorData.query
-            .filter_by(device_id=device_id)
-            .order_by(SensorData.id.desc())
-            .limit(24)
-            .all()
-        )
-
-        records.reverse()
-
-        if len(records) == 0:
+        if len(past_data) == 0:
             return jsonify({
                 "status": "error",
-                "message": f"Trạm {device_id} chưa có dữ liệu đo đầu tiên"
+                "message": (
+                    f"Trạm {device_id} chưa có đủ dữ liệu để tạo 1 nhóm giờ hoàn chỉnh. "
+                    f"Cần tối thiểu {RAW_RECORDS_PER_HOUR} bản ghi raw."
+                )
             }), 400
 
-        past_data = []
-
-        for r in records:
-            co_value = r.co if r.co is not None else 0.0
-
-            past_data.append([
-                r.pm25 if r.pm25 is not None else 0,
-                r.pm10 if r.pm10 is not None else 0,
-                co_value,
-                r.temp if r.temp is not None else 0,
-                r.hum if r.hum is not None else 0
-            ])
-
-        # Nếu chưa đủ 24 bản ghi thì đệm bằng bản ghi cũ nhất
-        if len(past_data) < 24:
-            missing_rows = 24 - len(past_data)
-            first_row = past_data[0]
-            past_data = [first_row] * missing_rows + past_data
-
         past_24h_array = np.array(past_data, dtype=np.float32)
-
-        # Dự báo 3 giá trị tiếp theo bằng mô hình TFLite/LSTM
+        
+        # 4. Gọi hàm dự báo AI (đã dùng TFLite siêu nhẹ)
         forecast_results = predict_next_3_hours(past_24h_array)
+        
+        # 5. Trả kết quả JSON về cho giao diện Web hiển thị lên đồ thị
+        pm25_h1 = round(float(forecast_results[0]), 2)
+        pm25_h2 = round(float(forecast_results[1]), 2)
+        pm25_h3 = round(float(forecast_results[2]), 2)
 
-        pm25_1 = round(float(forecast_results[0]), 2)
-        pm25_2 = round(float(forecast_results[1]), 2)
-        pm25_3 = round(float(forecast_results[2]), 2)
-
-        # Quy đổi PM2.5 dự báo sang VN_AQI
-        aqi_1 = calculate_vn_aqi_pm25(pm25_1)
-        aqi_2 = calculate_vn_aqi_pm25(pm25_2)
-        aqi_3 = calculate_vn_aqi_pm25(pm25_3)
+        aqi_h1 = calculate_vn_aqi_pm25(pm25_h1)
+        aqi_h2 = calculate_vn_aqi_pm25(pm25_h2)
+        aqi_h3 = calculate_vn_aqi_pm25(pm25_h3)
 
         return jsonify({
             "status": "success",
-            "mode": "next_3_steps",
-            "description": "Dự báo 3 chu kỳ đo tiếp theo, không gom nhóm theo thời gian",
+            "parameter": "VN_AQI",
             "source_parameter": "PM2.5",
             "pm25_unit": "µg/m³",
             "aqi_unit": "index",
-            "data_points_used": len(records),
-            "is_cold_start": len(records) < 24,
+            "raw_records_used": raw_records_used,
+            "full_hour_groups": full_hour_groups,
+            "hour_groups_used_for_ai": len(past_data),
+            "is_cold_start": is_cold_start,
+            "grouping_note": f"120 bản ghi raw được lấy trung bình thành 1 mốc giờ. Nhóm hiện tại chưa đủ 120 bản ghi sẽ chưa được sử dụng.",
             "predictions": {
                 "hour_1": {
-                    "pm25": pm25_1,
-                    "aqi": aqi_1["aqi"],
-                    "level": aqi_1["level"],
-                    "color": aqi_1["color"]
+                    "pm25": pm25_h1,
+                    "aqi": aqi_h1["aqi"],
+                    "level": aqi_h1["level"],
+                    "color": aqi_h1["color"]
                 },
                 "hour_2": {
-                    "pm25": pm25_2,
-                    "aqi": aqi_2["aqi"],
-                    "level": aqi_2["level"],
-                    "color": aqi_2["color"]
+                    "pm25": pm25_h2,
+                    "aqi": aqi_h2["aqi"],
+                    "level": aqi_h2["level"],
+                    "color": aqi_h2["color"]
                 },
                 "hour_3": {
-                    "pm25": pm25_3,
-                    "aqi": aqi_3["aqi"],
-                    "level": aqi_3["level"],
-                    "color": aqi_3["color"]
+                    "pm25": pm25_h3,
+                    "aqi": aqi_h3["aqi"],
+                    "level": aqi_h3["level"],
+                    "color": aqi_h3["color"]
                 }
             }
         })
-
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
 

@@ -12,7 +12,7 @@
 
     <div class="card shadow-sm rounded-4 mb-4">
         <div class="card-header bg-white">
-            <h5 class="fw-bold text-primary mb-0"><i class="fas fa-robot"></i> Dự báo VN_AQI từ Nồng độ PM2.5</h5>
+            <h5 class="fw-bold text-primary mb-0"><i class="fas fa-robot"></i> Dự báo VN_AQI từ Nồng độ PM2.5 cho 3 lần đo tiếp theo</h5>
         </div>
         <div class="card-body">
             <div class="table-responsive">
@@ -64,7 +64,7 @@
 
                 document.getElementById('detail-forecast-table').innerHTML = `
                     <tr>
-                        <td>Giờ thứ 1</td>
+                        <td>Lần đo tiếp theo</td>
                         <td class="fw-bold">${h1.aqi}</td>
                         <td>
                             <span class="badge" style="background-color:${h1.color}; color:#000;">
@@ -74,7 +74,7 @@
                         </td>
                     </tr>
                     <tr>
-                        <td>Giờ thứ 2</td>
+                        <td>+2 lần đo</td>
                         <td class="fw-bold">${h2.aqi}</td>
                         <td>
                             <span class="badge" style="background-color:${h2.color}; color:#000;">
@@ -84,7 +84,7 @@
                         </td>
                     </tr>
                     <tr>
-                        <td>Giờ thứ 3</td>
+                        <td>+3 lần đo</td>
                         <td class="fw-bold">${h3.aqi}</td>
                         <td>
                             <span class="badge" style="background-color:${h3.color}; color:#000;">
@@ -100,7 +100,7 @@
                 new Chart(ctx, {
                     type: 'line',
                     data: {
-                        labels: ['Giờ thứ 1', 'Giờ thứ 2', 'Giờ thứ 3'],
+                        labels: ['Lần đo tiếp theo', '+2 lần đo', '+3 lần đo'],
                         datasets: [{
                             label: 'Dự báo VN_AQI',
                             data: [h1.aqi, h2.aqi, h3.aqi],
@@ -131,7 +131,7 @@
                 document.getElementById('detail-forecast-table').innerHTML = `
                     <tr>
                         <td colspan="3" class="text-danger fw-bold">
-                            Lỗi kết nối tới API dự báo. Vui lòng mở F12 → Console để xem chi tiết.
+                            Lỗi kết nối tới API dự báo.
                         </td>
                     </tr>
                 `;

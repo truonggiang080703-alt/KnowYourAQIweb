@@ -1,3 +1,21 @@
+// ==========================================================
+// File: dashboard.js
+// Chức năng:
+// - Lấy mã thiết bị hiện tại từ URL
+// - Khởi tạo các biểu đồ môi trường bằng Chart.js
+// - Gọi API server để lấy dữ liệu cảm biến theo thời gian thực
+// - Cập nhật thẻ thông số hiện tại: VN_AQI, PM2.5, PM10, nhiệt độ, độ ẩm, CO2, CO, NO2, SO2
+// - Ẩn/hiện các thẻ và biểu đồ tùy theo thiết bị có gửi dữ liệu hay không
+// - Gọi API dự báo để hiển thị tóm tắt dự báo 3 giờ tiếp theo
+//
+// File này thường được dùng trong trang quan_ly.html.
+// Các API Flask liên quan:
+// - /api/data/<device_id>
+// - /api/predict-aqi?device_id=<device_id>
+// - /api/weather-forecast
+// ==========================================================
+
+
 // 1. TỰ ĐỘNG LẤY ID TRẠM TỪ ĐƯỜNG LINK (URL)
 const pathArray = window.location.pathname.split('/');
 const currentDeviceId = pathArray[pathArray.length - 1]; 
@@ -9,6 +27,21 @@ let pm25Chart, pm10Chart, co2Chart, tempHumChart, coChart, no2Chart, so2Chart;
 function hasData(array) {
     return array && array.some(val => val !== null && val !== undefined);
 }
+
+/*
+ * Hàm hasData(array)
+ * Chức năng:
+ * - Kiểm tra một mảng dữ liệu có tồn tại và có ít nhất một giá trị hợp lệ hay không.
+ * - Dùng để quyết định có hiển thị thẻ thông số/biểu đồ tương ứng hay không.
+ *
+ * Input:
+ * - array: mảng dữ liệu do server trả về, ví dụ data.pm25, data.pm10, data.temp.
+ *
+ * Output:
+ * - true: có dữ liệu hợp lệ.
+ * - false: không có dữ liệu hoặc toàn null/undefined.
+ */
+
 
 // 2. HÀM PHỤ TRỢ: TẠO CẤU HÌNH BIỂU ĐỒ
 function createChartConfig(label, borderColor, yAxisTitle) {
@@ -40,7 +73,32 @@ function createChartConfig(label, borderColor, yAxisTitle) {
     };
 }
 
+/*
+ * Hàm createChartConfig(label, borderColor, yAxisTitle)
+ * Chức năng:
+ * - Tạo cấu hình chung cho biểu đồ đường Chart.js.
+ * - Giúp các biểu đồ PM2.5, PM10, CO2, nhiệt độ, CO, NO2, SO2 dùng chung một mẫu cấu hình.
+ *
+ * Input:
+ * - label: tên đại lượng hiển thị trên biểu đồ.
+ * - borderColor: màu đường biểu đồ.
+ * - yAxisTitle: tên trục Y, ví dụ µg/m³, ppm, °C.
+ *
+ * Output:
+ * - Object cấu hình Chart.js.
+ */
+
 // 3. HÀM KHỞI TẠO CÁC KHUNG BIỂU ĐỒ (Chạy 1 lần duy nhất)
+/*
+ * Hàm initCharts()
+ * Chức năng:
+ * - Tìm các thẻ canvas trên giao diện.
+ * - Nếu canvas tồn tại, khởi tạo biểu đồ tương ứng bằng Chart.js.
+ * - Hàm này chỉ cần chạy một lần khi trang được tải.
+ */
+
+
+// Khởi tạo từng biểu đồ nếu canvas tương ứng có tồn tại trên HTML
 function initCharts() {
     // Các chất cơ bản
     const ctxPm25 = document.getElementById('pm25Chart');
@@ -53,6 +111,8 @@ function initCharts() {
     const ctxNo2 = document.getElementById('no2Chart');
     const ctxSo2 = document.getElementById('so2Chart');
 
+    // Khởi tạo từng biểu đồ nếu canvas tương ứng có tồn tại trên HTML
+
     if (ctxPm25) pm25Chart = new Chart(ctxPm25.getContext('2d'), createChartConfig('PM2.5', '#dc3545', 'µg/m³'));
     if (ctxPm10) pm10Chart = new Chart(ctxPm10.getContext('2d'), createChartConfig('PM10', '#fd7e14', 'µg/m³'));
     if (ctxCo2) co2Chart = new Chart(ctxCo2.getContext('2d'), createChartConfig('CO2', '#198754', 'ppm'));
@@ -64,6 +124,20 @@ function initCharts() {
 }
 
 // 4. HÀM KÉO DỮ LIỆU TỪ SERVER VÀ CẬP NHẬT
+
+/*
+ * Hàm fetchData()
+ * Chức năng:
+ * - Gọi API /api/data/<device_id> để lấy dữ liệu cảm biến mới nhất.
+ * - Cập nhật giá trị hiện tại trên các card thông số.
+ * - Cập nhật dữ liệu lên các biểu đồ Chart.js.
+ * - Ẩn các card/biểu đồ nếu thiết bị không gửi thông số đó.
+ *
+ * Ghi chú:
+ * - Tham số ?t=timestamp được thêm vào URL để tránh trình duyệt dùng cache cũ.
+ * - Hàm này được gọi lặp lại theo chu kỳ để dashboard cập nhật gần thời gian thực.
+ */
+
 function fetchData() {
     fetch(`/api/data/${currentDeviceId}?t=${new Date().getTime()}`, { cache: "no-store" })
         .then(response => response.json())
@@ -252,7 +326,8 @@ function loadForecastSummary() {
 }
 document.addEventListener("DOMContentLoaded", loadForecastSummary);
 
+
 // 5. KÍCH HOẠT HỆ THỐNG
 initCharts();
-fetchData();
-setInterval(fetchData, 2000);
+fetchData(); // Lấy dữ liệu cảm biến ngay khi mở trang
+setInterval(fetchData, 2000); // Cập nhật dữ liệu cảm biến mỗi 2 giây để dashboard gần thời gian thực

@@ -1,4 +1,4 @@
-// 1. TỪ ĐIỂN SONG NGỮ (Bạn có thể thêm bao nhiêu từ tùy thích vào đây)
+// 1. TỪ ĐIỂN SONG NGỮ (Có thể thêm bao nhiêu từ tùy thích vào đây, gồm tiếng Việt, Anh, Pháp)
 const i18n_dict = {
     "vi": {
         // Cụm từ trên Navbar
@@ -495,25 +495,26 @@ document.addEventListener("DOMContentLoaded", translatePage);
 function updateAQIColor(aqi) {
     const container = document.getElementById('aqi-container');
     const text = document.getElementById('aqi-text');
+    // Cập nhật màu của AQI
     
     if (!container || !text) return; // Nếu không có thẻ này thì thoát hàm luôn
     
     if (aqi <= 50) {
         container.style.backgroundColor = '#00e400';
-        text.innerText = 'Tốt';
+        text.innerText = 'Tốt'; //Xanh lá
     } else if (aqi <= 100) {
-        container.style.backgroundColor = '#ffff00';
-        container.style.color = '#333';
+        container.style.backgroundColor = '#ffff00'; //Vàng
+        container.style.color = '#333'; 
         text.innerText = 'Trung bình';
     } else if (aqi <= 150) {
-        container.style.backgroundColor = '#ff7e00';
+        container.style.backgroundColor = '#ff7e00';Cam
         container.style.color = 'white';
-        text.innerText = 'Kém (Kém với nhóm nhạy cảm)';
+        text.innerText = 'Kém (Kém với nhóm nhạy cảm)'; //đỏ
     } else if (aqi <= 200) {
-        container.style.backgroundColor = '#ff0000';
+        container.style.backgroundColor = '#ff0000'; // TÍm
         text.innerText = 'Xấu';
     } else {
-        container.style.backgroundColor = '#8f3f97';
+        container.style.backgroundColor = '#8f3f97'; //TÍm
         text.innerText = 'Rất xấu / Nguy hại';
     }
 }

@@ -1,3 +1,25 @@
+// ==========================================================
+// File: managedevice.js
+// Chức năng:
+// - Xử lý thêm trạm đo mới
+// - Xử lý đổi tên trạm đo
+// - Xử lý xóa trạm đo
+// - Cập nhật trạng thái online/offline của các trạm
+// - Hiển thị vị trí các trạm trên bản đồ Leaflet
+// - Hiển thị đường di chuyển/tracking của từng thiết bị
+//
+// File này giao tiếp với các API Flask trong app.py:
+// - /api/add_device
+// - /api/update_device_name
+// - /api/delete_device
+// - /api/get_statuses
+// - /api/map_data
+// - /api/device_track/<device_id>
+// - /api/export_excel/<device_id>
+// ==========================================================
+
+//Hàm checkeEnter dùng để Bắt sự kiện người dùng nhấn Enter trong ô đổi tên thiết bị.
+ //* - Nếu nhấn Enter, gọi hàm saveDeviceName(id) để lưu tên mới.
 function checkEnter(event, id) {
     if (event.key === "Enter") {
         event.preventDefault();
@@ -19,6 +41,7 @@ function clearError(inputId, errorId) {
     document.getElementById(errorId).classList.add('d-none');
 }
 
+// Hàm lưu tên thiết bị mới cho hệ thống
 function saveDeviceName(id) {
     const newNameInput = document.getElementById('newName-' + id);
     const errornewName = document.getElementById('errorName-' + id);
@@ -26,7 +49,7 @@ function saveDeviceName(id) {
     const newName = newNameInput.value.trim();
     
     let isValid = true;
-
+     // Kiểm tra người dùng đã nhập tên thiết bị hay chưa
     if (!newName) {
         newNameInput.classList.add('is-invalid');
         errornewName.innerText = "Vui lòng nhập tên thiết bị!";
@@ -55,13 +78,25 @@ function saveDeviceName(id) {
     });
 }
 
-// Hàm gửi dữ liệu (Đã nâng cấp không dùng alert)
+/*
+ * Hàm addNewDevice()
+ * Chức năng:
+ * - Lấy mã thiết bị và tên thiết bị từ form thêm trạm mới.
+ * - Kiểm tra người dùng đã nhập đủ ID và tên thiết bị hay chưa.
+ * - Gửi dữ liệu lên API /api/add_device.
+ * - Nếu thêm thành công, tải lại trang để hiển thị thẻ thiết bị mới.
+ * - Nếu trùng mã thiết bị hoặc lỗi, hiển thị thông báo lỗi trên giao diện.
+ */
 function addNewDevice() {
+     // Lấy các input trong form thêm thiết bị
     const idInput = document.getElementById('newDeviceId');
     const nameInput = document.getElementById('newDeviceName');
+
+    // Lấy các vùng hiển thị lỗi tương ứng
     const errorId = document.getElementById('errorDeviceId');
     const errorName = document.getElementById('errorDeviceName');
 
+        // Lấy giá trị người dùng nhập
     const idVal = idInput.value.trim();
     const nameVal = nameInput.value.trim();
 

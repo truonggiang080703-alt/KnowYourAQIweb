@@ -1,3 +1,18 @@
+# File: app.py
+# Chức năng: Server Flask cho hệ thống KnowYourAQI.
+# Nhiệm vụ chính: nhận dữ liệu MQTT, lưu PostgreSQL, cung cấp API dashboard, quản lý tài khoản/thiết bị, cảnh báo, dự báo PM2.5 bằng mô hình LSTM TFLite.
+#------------------------------------------------------------------
+
+#CHƯƠNG 1: KHAI BÁO VÀ KHỞI TẠO HỆ THỐNG
+
+#1.1: Khai báo thư viện và cấu hình ban đầu
+#------------------------------------------------------------------
+# Các thư viện được khi báo bao gồm:
+#smtplib (để gửi email), time, requests, json, paho.mqtt.client (MQTT), threading, math, openpyxl (Excel), flask (web server), flask_sqlalchemy (ORM), sqlalchemy (SQL), 
+# io (BytesIO), datetime (thời gian), flask_login (quản lý đăng nhập), werkzeug.security (mã hóa mật khẩu), email.mime (gửi email HTML), flask_apscheduler (lập lịch công việc), 
+# dotenv (biến môi trường), numpy, joblib (load scaler), random, os.
+# try-except để kiểm tra xem có thư viện LiteRT mới hay không, nếu không thì dùng tflite_runtime cũ.
+
 import smtplib
 import time
 import requests
@@ -28,6 +43,11 @@ try:
 except ImportError:
     from tflite_runtime.interpreter import Interpreter
     print("Đang chạy AI bằng tflite-runtime cũ!", flush=True)
+#------------------------------------------------------------------
+
+#1.2: Khởi tạo Flask app, cấu hình database PostgreSQL, cấu hình bảo mật, lập lịch công việc
+#------------------------------------------------------------------
+# Chức năng: Khởi tạo Flask app, cấu hình database PostgreSQL, cấu hình bảo mật, lập lịch công việc
 
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', 'postgresql://postgres:Giangd19e910@localhost:5432/knowyouraqi')
@@ -42,16 +62,24 @@ app.config['SECRET_KEY'] = 'mot-chuoi-bi-mat-kho-doan-cho-knowyouraqi'
 app.config['SCHEDULER_API_ENABLED'] = True
 scheduler = APScheduler()
 scheduler.init_app(app)
+#------------------------------------------------------------------
 
 
-
-# ===== LOAD AI MODEL / SCALER =====
+#1.3: LOAD AI MODEL / SCALER
+#------------------------------------------------------------------
+# Chức năng: Load mô hình TFLite và scaler từ file, kiểm tra sự tồn tại của file, in ra thông tin debug, xử lý lỗi nếu không load được.
+# Ban đầu mô hình LSTM sử dụng venvai. Sau đó để chạy được trên web server, mô hình được chuyển sang TFLite. Nếu LiteRT mới không có, sẽ dùng tflite_runtime cũ. 
+# Bước 1: Khởi tạo các biến AI ban đầu
+# Trong đó: interpreter (để chạy mô hình AI), input_details (thông tin đầu vào của mô hình), output_details (đầu ra của mô hình), 
+# air_scaler (chuẩn hóa dữ liệu), ai_load_error (báo thông báo lỗi). 
+# Nếu không tìm thấy file model.tflite hoặc air_quality_scaler.pkl, sẽ in ra lỗi và không load được AI.
 interpreter = None
 input_details = None
 output_details = None
 air_scaler = None
 ai_load_error = None
 
+#Bước 2: Tìm đường dẫn thư mục chứa code và tạo danh sách vị trí có thể chứa model và scaler sau đó chọn đường dẫn file
 try:
     BASE_DIR = os.path.abspath(os.path.dirname(__file__))
     PROJECT_ROOT = os.path.abspath(os.path.join(BASE_DIR, ".."))
@@ -68,7 +96,7 @@ try:
 
     MODEL_PATH = next((p for p in model_candidates if os.path.exists(p)), None)
     SCALER_PATH = next((p for p in scaler_candidates if os.path.exists(p)), None)
-
+# Bước 3: In thông tin kiểm tra ra log gồm BASE_DIR, PROJECT_ROOT, CWD, MODEL_PATH, SCALER_PATH và danh sách file trong BASE_DIR và PROJECT_ROOT.
     print("========== AI FILE CHECK ==========", flush=True)
     print("BASE_DIR:", BASE_DIR, flush=True)
     print("PROJECT_ROOT:", PROJECT_ROOT, flush=True)
@@ -79,12 +107,14 @@ try:
     print("Files in PROJECT_ROOT:", os.listdir(PROJECT_ROOT), flush=True)
     print("===================================", flush=True)
 
+# Bước 4: Kiểm tra thiếu file model hoặc scaler
     if MODEL_PATH is None:
         raise FileNotFoundError("Không tìm thấy model.tflite trong BASE_DIR hoặc PROJECT_ROOT")
 
     if SCALER_PATH is None:
         raise FileNotFoundError("Không tìm thấy air_quality_scaler.pkl trong BASE_DIR hoặc PROJECT_ROOT")
 
+#Bước 5: Load mô hình TFLite và scaler, in ra thông báo thành công
     interpreter = Interpreter(model_path=MODEL_PATH)
     interpreter.allocate_tensors()
 
@@ -99,17 +129,29 @@ except Exception as e:
     ai_load_error = repr(e)
     print(f"=== [KnowYourAQI] LỖI LOAD AI: {ai_load_error} ===", flush=True)
 
+#------------------------------------------------------------------
+# 1.4: Khởi tạo Login Manager và SQLAlchemy
+#------------------------------------------------------------------
+# Chức năng:
+# - Khởi tạo Flask-Login để quản lý tài khoản người dùng
+# - Khởi tạo SQLAlchemy để thao tác với PostgreSQL
+# - Đọc biến môi trường phục vụ gửi email
+# - Khai báo các bảng dữ liệu chính của hệ thống
+
+# Khởi tạo bộ quản lý đăng nhập cho Flask và SQLAlchemy để thao tác với cơ sở dữ liệu PostgreSQL
 login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = 'login'
 db = SQLAlchemy(app)
 
 
+# Đọc file email.env chứa thông tin email/API key
 basedir = os.path.abspath(os.path.dirname(__file__))  # 1. Tìm đường dẫn tuyệt đối của thư mục chứa file app.py này (thư mục web_server)
 env_path = os.path.join(basedir, 'email.env') # 2. Ghép tên thư mục đó với chữ '.env' để ép Python phải đọc đúng chỗ
 load_dotenv(env_path) # 3. Đánh thức file .env bằng đường dẫn đích danh vừa tạo
 load_dotenv() 
 
+# Lấy thông tin email từ biến môi trường
 EXPORT_DIR = os.path.join(basedir, "exports")
 os.makedirs(EXPORT_DIR, exist_ok=True)
 
@@ -120,14 +162,16 @@ APP_PASSWORD = os.getenv("EMAIL_PASS")
 print(f"Debug: Đã lấy được email: {SENDER_EMAIL}") 
 
 
-# -- CẤU HÌNH GỬI EMAIL --
+# Cấu hình SMTP phục vụ gửi email
 app.config['MAIL_SERVER'] = 'smtp.gmail.com'
 app.config['MAIL_PORT'] = 587
 app.config['MAIL_USE_TLS'] = True 
 app.config['MAIL_USE_SSL'] = True
 
-
-# Định nghĩa bảng dữ liệu (Table) bằng Class
+#------------------------------------------------------------------
+# 1.5. Định nghĩa bảng dữ liệu (Table) bằng Class và route tìm người dùng
+#------------------------------------------------------------------
+# Bản lưu dữ liệu đo từ các trạm cảm biến, trạm quan trắc
 class SensorData(db.Model):
     __tablename__ = 'data'
     id = db.Column(db.Integer, primary_key=True)
@@ -145,6 +189,7 @@ class SensorData(db.Model):
     lat = db.Column(db.Float, nullable=True)
     lng = db.Column(db.Float, nullable=True)
 
+# Bảng lưu thông tin thiết bị/trạm đo
 class Device(db.Model):
     __tablename__ = 'devices'
     id = db.Column(db.String(50), primary_key=True)
@@ -155,6 +200,7 @@ class Device(db.Model):
     lat = db.Column(db.Float, nullable=True) 
     lng = db.Column(db.Float, nullable=True)
 
+# Bảng lưu thiết bị đã xóa để tránh MQTT tự tạo lại
 class DeletedDevice(db.Model):
     __tablename__ = 'deleted_devices'
 
@@ -162,6 +208,7 @@ class DeletedDevice(db.Model):
     deleted_at = db.Column(db.DateTime, default=datetime.now)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
 
+# Bảng lưu tài khoản người dùng
 class User(UserMixin, db.Model):
     __tablename__ = 'users'
     id = db.Column(db.Integer, primary_key=True)
@@ -173,6 +220,7 @@ class User(UserMixin, db.Model):
     OTP_expire_time = db.Column(db.DateTime, nullable=True) # Thời gian hết hạn của mã OTP
     OTP_attempts = db.Column(db.Integer, default=0) # Số lần thử nhập OTP sai
 
+# Bảng lưu lịch sử cảnh báo của hệ thống
 class Alert(db.Model):
     __tablename__ = 'alerts'
 
@@ -196,7 +244,7 @@ class Alert(db.Model):
     status = db.Column(db.String(20), default='new')
     # new = chưa xử lý, acknowledged = đã xử lý
 
-# Dạy cho Login Manager cách tìm ra người dùng trong Database thông qua ID
+# Login Manager tìm ra người dùng trong Database thông qua ID
 @login_manager.user_loader
 def load_user(user_id):
     try:
@@ -232,6 +280,12 @@ RAW_RECORDS_PER_HOUR = 120   # 120 bản ghi x 30 giây = 1 giờ
 N_PAST_HOURS = 24            # LSTM cần 24 mốc giờ quá khứ
 AI_NUM_FEATURES = 4          # [PM25, PM10, CO, Temp, Hum]
 
+#CHƯƠNG 2: HIỂN THỊ GIAO DIỆN WEB VÀ GIÁM SÁT CÁC TRẠM ĐO
+
+#------------------------------------------------------------------
+# 2.1: Các route hiển thị giao diện web
+#------------------------------------------------------------------
+#route '/' hiển thị trang chủ, nếu người dùng đã đăng nhập thì hiển thị danh sách thiết bị của họ, nếu chưa thì hiển thị trang trống.
 @app.route('/')
 def index():
     if current_user.is_authenticated:
@@ -240,6 +294,7 @@ def index():
         devices = []
     return render_template('index.html', devices=devices)
 
+#route '/quan-ly' hiển thị trang quản lý chung, nếu người dùng đã đăng nhập thì hiển thị danh sách thiết bị của họ, nếu chưa thì hiển thị trang trống.
 @app.route('/quan-ly')
 def quan_ly_chung():
     if current_user.is_authenticated:
@@ -248,7 +303,7 @@ def quan_ly_chung():
         devices = []
     return render_template('quan_ly_chung.html', devices=devices)
 
-
+#route '/quan-ly/<device_id>' hiển thị trang quản lý chi tiết của một thiết bị cụ thể, nếu người dùng đã đăng nhập và là chủ sở hữu của thiết bị thì hiển thị thông tin chi tiết, nếu không thì trả về lỗi 403.
 @app.route('/quan-ly/<device_id>')
 @login_required
 def quan_ly(device_id):
@@ -260,39 +315,46 @@ def quan_ly(device_id):
     return render_template('quan_ly.html', device_id=device_id, station_name=station_name)
 
 
-
+#route '/canh-bao' hiển thị trang cảnh báo, nếu người dùng đã đăng nhập thì hiển thị danh sách cảnh báo của họ, nếu chưa thì chuyển hướng đến trang đăng nhập.
 @app.route('/canh-bao')
 @login_required
 def canh_bao():
     # Gọi giao diện trang cảnh báo
     return render_template('canh_bao.html')
 
+#route '/du-bao' hiển thị trang dự báo, nếu người dùng đã đăng nhập thì hiển thị thông tin dự báo của họ, nếu chưa thì chuyển hướng đến trang đăng nhập.
 @app.route('/du-bao')
 @login_required
 def du_bao():
     # Gọi giao diện trang dự báo
     return render_template('du_bao.html')
 
+#route '/tai-khoan' hiển thị trang tài khoản, nếu người dùng đã đăng nhập thì hiển thị thông tin tài khoản của họ, nếu chưa thì chuyển hướng đến trang đăng nhập.
 @app.route('/tai-khoan')
 def tai_khoan():
     return render_template('tai_khoan.html')
 
+#route '/gioi-thieu' hiển thị trang giới thiệu, không yêu cầu đăng nhập.
 @app.route('/gioi-thieu')
 def gioi_thieu():
     return render_template('gioi_thieu.html')
 
+#route '/lien-he' hiển thị trang liên hệ, không yêu cầu đăng nhập.
 @app.route('/login')
 def login():
     return render_template('login.html')
 
+#route '/register' hiển thị trang đăng ký, không yêu cầu đăng nhập.
 @app.route('/register')
 def register():
     return render_template('register.html')
 
+#route '/forgot_password' hiển thị trang quên mật khẩu, không yêu cầu đăng nhập.
 @app.route('/forgot_password')
 def forgot_password():
     return render_template('forgot_password.html')
 
+#route '/health' để trang web có thể hiển thị dữ liệu mọi lúc mà không bị ngủ đông sau 15 phút
 @app.route('/health')
 def health_check():
     return jsonify({
@@ -301,6 +363,11 @@ def health_check():
     })
 
 
+#------------------------------------------------------------------
+# 2.2: Các API phục vụ việc quản lý đăng nhập và tài khoản người dùng
+#------------------------------------------------------------------
+
+# API '/api/register' để đăng ký tài khoản mới, nhận dữ liệu JSON gồm email, username, password, kiểm tra trùng tên đăng nhập, băm mật khẩu và lưu vào cơ sở dữ liệu.
 @app.route('/api/register', methods=['POST'])
 def api_register():
     data = request.json
@@ -318,6 +385,7 @@ def api_register():
     
     return jsonify({"success": True, "message": "Đăng ký thành công!"})
 
+# API '/api/login' để đăng nhập, nhận dữ liệu JSON gồm username, password, tìm người dùng trong cơ sở dữ liệu, kiểm tra mật khẩu và đăng nhập nếu đúng.
 @app.route('/api/login', methods=['POST'])
 def api_login():
     data = request.json
@@ -333,16 +401,20 @@ def api_login():
         return jsonify({"success": True})
     else:
         return jsonify({"success": False, "message": "Sai tên đăng nhập hoặc mật khẩu!"})
-    
+
+#------------------------------------------------------------------
+# 2.2: Các API phục vụ việc giám sát cảnh báo và quản lý thiết bị
+#------------------------------------------------------------------
+# API '/api/alerts' để lấy danh sách cảnh báo, nhận các tham số device_id, status, level, lọc dữ liệu cảnh báo theo người dùng hiện tại và trả về JSON gồm danh sách cảnh báo.    
 @app.route('/api/alerts')
 @login_required
 def get_alerts():
     device_id = request.args.get('device_id', 'all')
     status = request.args.get('status', 'all')
     level = request.args.get('level', 'all')
-
+    # Lọc cảnh báo theo người dùng hiện tại
     query = Alert.query.filter_by(user_id=current_user.id)
-
+    # Lọc cảnh báo theo device_id, status, level nếu không phải 'all'
     if device_id != 'all':
         query = query.filter_by(device_id=device_id)
 
@@ -351,11 +423,12 @@ def get_alerts():
 
     if level != 'all':
         query = query.filter_by(level=level)
-
+    # Lấy 100 cảnh báo mới nhất
     alerts = query.order_by(Alert.created_at.desc()).limit(100).all()
 
     result = []
 
+    # Lấy thông tin thiết bị tương ứng với mỗi cảnh báo để hiển thị tên thiết bị
     for alert in alerts:
         device = Device.query.get(alert.device_id)
 
@@ -373,12 +446,13 @@ def get_alerts():
             "status": alert.status
         })
 
+    # Trả về JSON gồm danh sách cảnh báo
     return jsonify({
         "success": True,
         "alerts": result
     })
 
-
+# API '/api/alerts/summary' để lấy tổng quan cảnh báo, đếm số lượng cảnh báo theo trạng thái và mức độ, trả về JSON gồm tổng số cảnh báo, số cảnh báo mới, số cảnh báo nguy hiểm và số cảnh báo ngoại tuyến.
 @app.route('/api/alerts/summary')
 @login_required
 def alerts_summary():
@@ -398,6 +472,7 @@ def alerts_summary():
     })
 
 
+# API '/api/alerts/<int:alert_id>/ack' để xác nhận cảnh báo, nhận alert_id, tìm cảnh báo trong cơ sở dữ liệu, kiểm tra quyền truy cập và cập nhật trạng thái cảnh báo thành "acknowledged".
 @app.route('/api/alerts/<int:alert_id>/ack', methods=['POST'])
 @login_required
 def acknowledge_alert(alert_id):
@@ -411,7 +486,7 @@ def acknowledge_alert(alert_id):
 
     return jsonify({"success": True})
 
-
+# API '/api/alerts/ack_all' để xác nhận tất cả cảnh báo mới, lọc các cảnh báo mới của người dùng hiện tại và cập nhật trạng thái thành "acknowledged".
 @app.route('/api/alerts/ack_all', methods=['POST'])
 @login_required
 def acknowledge_all_alerts():
@@ -423,7 +498,7 @@ def acknowledge_all_alerts():
 
     return jsonify({"success": True})
 
-
+# API '/api/alerts/<int:alert_id>/delete' để xóa cảnh báo, nhận alert_id, tìm cảnh báo trong cơ sở dữ liệu, kiểm tra quyền truy cập và xóa cảnh báo khỏi cơ sở dữ liệu.
 @app.route('/api/alerts/<int:alert_id>/delete', methods=['POST'])
 @login_required
 def delete_alert(alert_id):
@@ -437,9 +512,10 @@ def delete_alert(alert_id):
 
     return jsonify({"success": True})
 
-    
+# API '/api/change_password' để đổi mật khẩu, nhận dữ liệu JSON gồm old_password và new_password, kiểm tra mật khẩu cũ, băm mật khẩu mới và lưu vào cơ sở dữ liệu.
 @app.route('/api/change_password', methods=['POST'])
 @login_required
+# Hàm change_password() để đổi mật khẩu người dùng hiện tại
 def change_password():
     data = request.json
     old_password = data.get('old_password')
@@ -458,13 +534,14 @@ def change_password():
     
     return jsonify({"success": True, "message": "Đổi mật khẩu thành công!"})
 
+# API '/logout' để đăng xuất, chỉ cho phép người dùng đã đăng nhập mới được đăng xuất, gọi hàm logout_user() và chuyển hướng về trang chủ.
 @app.route('/logout')
 @login_required # Chỉ người đã đăng nhập mới được đăng xuất
 def logout():
     logout_user()
     return redirect(url_for('index'))
 
-
+# API '/api/add_device' để thêm thiết bị mới, nhận dữ liệu JSON gồm id và name, kiểm tra xem thiết bị đã tồn tại hay chưa, nếu chưa thì tạo mới và gắn chủ sở hữu là người dùng hiện tại.
 @app.route('/api/add_device', methods=['POST'])
 @login_required # Chỉ người đã đăng nhập mới được thêm trạm
 def add_device():
@@ -495,6 +572,7 @@ def add_device():
     
     return jsonify({"success": True})
 
+# API '/api/update_device_name' để đổi tên thiết bị, nhận dữ liệu JSON gồm id và new_name, tìm thiết bị trong cơ sở dữ liệu, kiểm tra quyền truy cập và cập nhật tên thiết bị.
 @app.route('/api/update_device_name', methods=['POST'])
 @login_required
 def update_device_name():
@@ -507,6 +585,8 @@ def update_device_name():
         return jsonify({"success": True})
     return jsonify({"success": False, "message": "Device not found"})
 
+# API '/api/delete_device' để xóa thiết bị, nhận dữ liệu JSON gồm id, tìm thiết bị trong cơ sở dữ liệu, kiểm tra quyền truy cập, 
+# đưa thiết bị vào danh sách chặn để MQTT không tự tạo lại, xóa dữ liệu đo của thiết bị và xóa thiết bị khỏi cơ sở dữ liệu.
 @app.route('/api/delete_device', methods=['POST'])
 @login_required
 def delete_device():
@@ -532,7 +612,7 @@ def delete_device():
     # 2. Xóa dữ liệu đo của thiết bị
     SensorData.query.filter_by(device_id=device_id).delete()
 
-    # 3. Nếu bạn đã thêm bảng Alert thì xóa cảnh báo liên quan
+    # 3. Xóa cảnh báo liên quan
     try:
         Alert.query.filter_by(device_id=device_id).delete()
     except Exception:
@@ -545,7 +625,8 @@ def delete_device():
     return jsonify({"success": True, "message": "Đã xóa thiết bị và chặn MQTT tạo lại."})
 
 
-# API: Trả về dữ liệu chi tiết của MỘT trạm cụ thể để vẽ biểu đồ
+# API '/api/data/<device_id>' để lấy dữ liệu đo của thiết bị, nhận device_id, tìm thiết bị trong cơ sở dữ liệu, kiểm tra 
+# quyền truy cập và lấy 50 điểm dữ liệu gần nhất của thiết bị, trả về JSON gồm các danh sách thời gian và các thông số đo.
 @app.route('/api/data/<device_id>')
 @login_required
 def get_device_data(device_id):
@@ -576,7 +657,7 @@ def get_device_data(device_id):
     no2 = [d.no2 for d in data_points]
     so2 = [d.so2 for d in data_points]
 
-    # Trả về nguyên 1 cục JSON cho Javascript xử lý
+    # Trả về nguyên dữ liệu JSON cho Javascript xử lý
     return jsonify({
         "labels": times,
         "pm25": pm25,
@@ -590,6 +671,7 @@ def get_device_data(device_id):
         "so2": so2
     })
 
+# API '/api/get_statuses' để lấy trạng thái của tất cả thiết bị của người dùng hiện tại, trả về JSON gồm id và trạng thái của từng thiết bị.
 @app.route('/api/get_statuses')
 def get_statuses():
     devices = Device.query.filter_by(user_id=current_user.id).all()
@@ -598,14 +680,15 @@ def get_statuses():
         status_dict[d.id] = d.status 
     return jsonify(status_dict)
 
+# API '/api/device_location/<device_id>' để lấy vị trí GPS của thiết bị, nhận device_id, tìm thiết bị trong cơ sở dữ liệu, kiểm tra quyền truy cập và lấy dữ liệu GPS mới nhất của thiết bị, trả về JSON gồm lat, lng, timestamp, aqi, pm25.
 @app.route('/api/device_location/<device_id>')
 @login_required
 def device_location(device_id):
     device = Device.query.get(device_id)
-
+    # Kiểm tra quyền truy cập của người dùng hiện tại với thiết bị
     if not device or device.user_id != current_user.id:
         return jsonify({"success": False, "message": "Unauthorized"}), 403
-
+    # Lấy dữ liệu GPS mới nhất của thiết bị
     latest = (
         SensorData.query
         .filter_by(device_id=device_id)
@@ -613,7 +696,7 @@ def device_location(device_id):
         .order_by(SensorData.id.desc())
         .first()
     )
-
+    # Nếu có dữ liệu GPS mới nhất, lấy lat, lng, timestamp, aqi, pm25 từ bản ghi đó. Nếu không có dữ liệu GPS mới nhất, lấy lat, lng từ thông tin thiết bị và timestamp từ last_active của thiết bị.
     if latest:
         lat = latest.lat
         lng = latest.lng
@@ -627,6 +710,7 @@ def device_location(device_id):
         aqi = None
         pm25 = None
 
+    # Nếu không có dữ liệu GPS, trả về thông báo lỗi 404
     if lat is None or lng is None:
         return jsonify({
             "success": False,
@@ -646,11 +730,11 @@ def device_location(device_id):
         "pm25": pm25
     })
 
+# API '/api/device_track/<device_id>' dùng để giám sát theo dõi thiết bị và trả về đường theo dõi
 @app.route('/api/device_track/<device_id>')
 @login_required
 def device_track(device_id):
     device = Device.query.get(device_id)
-
     if not device or device.user_id != current_user.id:
         return jsonify({"success": False, "message": "Unauthorized"}), 403
 
@@ -680,6 +764,7 @@ def device_track(device_id):
         "points": points
     })
 
+#'/api/map_data' trả về hiện tại của thiết bị người dùng đang đăng nhạp
 @app.route('/api/map_data')
 @login_required
 def map_data():
@@ -708,9 +793,10 @@ def map_data():
 
     return jsonify(result)
 
+#Tạo OTP để thiết lập lại mật khẩu
 def generate_otp():
     return str(random.randint(100000, 999999))
-
+#Gửi mã OTP để người quên bấm lại dêể khôi phục mật khẩu
 def send_otp_email(email, otp_code):
     try:
         url = "https://api.brevo.com/v3/smtp/email"
@@ -724,7 +810,7 @@ def send_otp_email(email, otp_code):
         
         # Cấu hình nội dung thư
         payload = {
-            # Thay 'email_của_bạn@gmail.com' bằng Email bạn đã xác thực trên Brevo
+            # Dùng Email đã xác thực trên Brevo
             "sender": {"name": "KnowYourAQI System", "email": "huugiangtruongngo@gmail.com"},
             "to": [{"email": email}],
             "subject": "Mã OTP xác nhận khôi phục mật khẩu",
@@ -745,6 +831,7 @@ def send_otp_email(email, otp_code):
         print(f"Lỗi hệ thống khi gọi API gửi mail: {e}")
         return False
  
+#gửi email khi chất lượng không khí ở mức xấu 
 def send_aqi_alert_email(to_email, device_name, device_id, aqi_value, timestamp):
     try:
         url = "https://api.brevo.com/v3/smtp/email"
@@ -817,7 +904,7 @@ def send_aqi_alert_email(to_email, device_name, device_id, aqi_value, timestamp)
         }
 
         response = requests.post(url, json=payload, headers=headers)
-
+        # Nếu trả lời, gửi cảnh báo, phất lờ đi bằng không gửi cảnh báo
         if response.status_code == 201:
             print(f"[EMAIL ALERT] Đã gửi cảnh báo AQI tới {to_email}")
             return True
@@ -828,7 +915,8 @@ def send_aqi_alert_email(to_email, device_name, device_id, aqi_value, timestamp)
     except Exception as e:
         print(f"[EMAIL ALERT] Lỗi hệ thống khi gửi email: {e}")
         return False   
-
+    
+# API bước 2 của chức năng quên mật khẩu: kiểm tra OTP và đặt lại mật khẩu
 @app.route('/api/request_password_reset', methods=['POST'])
 def request_OTP():
     data = request.json
@@ -846,7 +934,7 @@ def request_OTP():
             return jsonify({"success": False, "message": "Có lỗi xảy ra khi gửi email. Vui lòng thử lại sau!"})
     return jsonify({"success": False, "message": "Email này không tồn tại!"})
 
-
+#API reset mật khẩu
 @app.route ('/api/reset_password', methods=['POST'])
 def reset_password():
     data = request.json
@@ -871,6 +959,10 @@ def reset_password():
         return jsonify({"success": True, "message": "Mật khẩu đã được reset thành công!"})
     return jsonify ({"success": False, "message": "Đã có lỗi xảy ra!"})
 
+
+#------------------------------------------------------------------
+# Các API phục vụ việc dự báo chất lượng không khí trong 3 giờ tiếp theo
+#------------------------------------------------------------------
 def predict_next_3_hours(past_24h_data):
     if interpreter is None or input_details is None or output_details is None or air_scaler is None:
         raise RuntimeError(
@@ -914,6 +1006,9 @@ MQTT_USERNAME = "knowyouraqi_device" # Tên đăng nhập
 MQTT_PASSWORD = "Giang@d19e910"
 MQTT_TOPIC = "hust/knowyouraqi/+/data" # Tên kênh liên lạc
 
+# CHƯƠNG 3: XỬ LÝ CẢNH BÁO,NHẬN DỮ LIỆU MQTT VÀ XUẤT EXCEL
+
+# Kết nối với HiveMQ
 def on_connect(client, userdata, flags, rc):
     if rc == 0:
         print("Đã kết nối thành công với Tổng đài HiveMQ!")
@@ -921,6 +1016,7 @@ def on_connect(client, userdata, flags, rc):
     else:
         print(f"Lỗi kết nối MQTT, mã lỗi: {rc}")
 
+#Mốc cảnh báo
 ALERT_RULES = {
     "aqi": {
         "label": "VN_AQI",
@@ -959,7 +1055,9 @@ ALERT_RULES = {
     }
 }
 
-
+#------------------------------------------------------------------
+# 3.1: API XÁC ĐỊNH MỨC CẢNH BÁO
+#------------------------------------------------------------------
 def get_alert_level(value, rule):
     if value is None:
         return None, None
@@ -978,6 +1076,13 @@ def get_alert_level(value, rule):
 
     return None, None
 
+# Hàm này kiểm tra một giá trị đo có vượt ngưỡng cảnh báo hay không
+# Nếu giá trị không tồn tại thì không cảnh báo (if value is None)
+# value = float(value): Ép giá trị về dạng số để so sánh ngưỡng.
+#value >= rule["critical"]	Nếu vượt ngưỡng cao nhất thì trả về critical.
+#value >= rule["danger"]	Nếu vượt ngưỡng nguy hiểm thì trả về danger.
+#value >= rule["warning"]	Nếu vượt ngưỡng cảnh báo nhẹ thì trả về warning.
+#return None, None	Nếu không vượt ngưỡng nào thì không tạo cảnh báo.
 
 def should_create_alert(device_id, alert_type, level):
     """
@@ -998,8 +1103,16 @@ def should_create_alert(device_id, alert_type, level):
         return True
 
     return False
+# Hàm def này dùng để tránh việc hệ thống tạo quá nhiều cảnh báo liên tục khi một thông số vẫn đang vượt ngưỡng.
+# Trong đó:
+# - key = f"{device_id}_{alert_type}_{level}"	Tạo khóa riêng cho từng thiết bị, từng loại cảnh báo, từng mức cảnh báo.
+# - now = time.time()	Lấy thời điểm hiện tại theo giây.
+# - if key not in last_alert_times	Nếu cảnh báo loại này chưa từng tạo, cho phép tạo ngay.
+# - now - last_alert_times[key] >= ALERT_COOLDOWN	Nếu đã qua thời gian chờ, cho phép tạo cảnh báo mới.
+# - return False	Nếu chưa hết thời gian chờ, không tạo cảnh báo mới.
 
 
+# Hàm tạo bản ghi cảnh báo
 def create_alert(device, alert_type, level, title, message, value=None, threshold=None):
     new_alert = Alert(
         user_id=device.user_id,
@@ -1019,6 +1132,10 @@ def create_alert(device, alert_type, level, title, message, value=None, threshol
 def evaluate_measurement_alerts(device, data, timestamp):
     """
     Kiểm tra dữ liệu cảm biến mới nhất và tạo cảnh báo nếu vượt ngưỡng.
+    Nó nhận dữ liệu cảm biến mới nhất từ gói MQTT, so sánh từng thông số 
+    với bộ ngưỡng trong ALERT_RULES, sau đó tạo cảnh báo nếu thông số vượt ngưỡng. 
+    Hàm này thường được gọi trong on_message() sau khi server nhận được dữ liệu từ
+    thiết bị.
     """
     for key, rule in ALERT_RULES.items():
         value = data.get(key)
@@ -1056,11 +1173,11 @@ def evaluate_measurement_alerts(device, data, timestamp):
             value=float(value),
             threshold=threshold
         )
-
+# Tạo flie excel để lưu trữ dữ liệu đã đo được từ cảm biến
 def safe_excel_filename(device_id):
     return "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in device_id)
 
-
+# Hàm thêm bản ghi cảm biến vào Excel
 def append_sensor_record_to_excel(record):
     try:
         filename = f"{safe_excel_filename(record.device_id)}_data.xlsx"
@@ -1115,6 +1232,7 @@ def append_sensor_record_to_excel(record):
     except Exception as e:
         print(f"[EXCEL] Lỗi ghi file Excel: {e}")
 
+# Xử lý gói tin MQTT: on message
 def on_message(client, userdata, msg):
     global last_alert_time
     try:
@@ -1170,7 +1288,7 @@ def on_message(client, userdata, msg):
                 if new_lat is not None and new_lng is not None:
                     device.lat = new_lat
                     device.lng = new_lng
-
+            # Lưu dữ liệu từ cảm biên
             new_record = SensorData(
                 device_id=device_id_from_mqtt,
                 timestamp=timestamp,
@@ -1199,6 +1317,7 @@ def on_message(client, userdata, msg):
     except Exception as e:
         print("Lỗi khi xử lý gói tin MQTT:", e)
 
+# '/api/export_excel/<device_id>' xuất ra giá trị excel
 @app.route('/api/export_excel/<device_id>')
 @login_required
 def export_excel(device_id):
@@ -1235,6 +1354,10 @@ def export_excel(device_id):
         "Longitude"
     ])
 
+    #File Excel gồm các cột:
+    # ID, Timestamp, Device ID, PM2.5, PM10, Temperature, Humidity,
+    #CO2, VN_AQI, CO, NO2, SO2, Latitude, Longitude
+
     for r in records:
         ws.append([
             r.id,
@@ -1257,6 +1380,7 @@ def export_excel(device_id):
     wb.save(output)
     output.seek(0)
 
+    #gửi file excel
     return send_file(
         output,
         as_attachment=True,
@@ -1265,7 +1389,7 @@ def export_excel(device_id):
     )
 
 
-# Khởi tạo thợ săn MQTT
+# Khởi tạo MQTT
 mqtt_client = mqtt.Client()
 mqtt_client.username_pw_set(MQTT_USERNAME, MQTT_PASSWORD)
 mqtt_client.tls_set() # Giải mã SSL
@@ -1274,16 +1398,25 @@ mqtt_client.on_message = on_message
 mqtt_client.connect(MQTT_BROKER, MQTT_PORT, 60)
 mqtt_client.loop_start()
 
+#Trong đó:
+# mqtt.Client()	Tạo MQTT client mới.
+# username_pw_set(...)	:Gắn tài khoản và mật khẩu để đăng nhập broker.
+# tls_set()	:Bật kết nối TLS bảo mật, phù hợp với cổng 8883.
+# on_connect = on_connect:	Gán hàm xử lý khi kết nối broker thành công hoặc thất bại.
+# on_message = on_message:	Gán hàm xử lý khi nhận được dữ liệu MQTT.
+# connect(MQTT_BROKER, MQTT_PORT, 60):	Kết nối đến HiveMQ Cloud, thời gian keepalive là 60 giây.
+#loop_start():	Chạy MQTT client ở luồng nền, giúp Flask server vẫn phục vụ web bình thường.
 
 
-
+# API trả về 20 bản ghi mới nhất của một thiết bị.
+# Dữ liệu được dùng cho dashboard/biểu đồ thời gian thực trên giao diện web.
 @app.route('/api/get_json/<device_id>')
 def get_json(device_id):
     # Lấy 20 bản ghi mới nhất và sắp xếp giảm dần
     records = SensorData.query.filter_by(device_id=device_id).order_by(SensorData.id.desc()).limit(20).all()
 
     if not records: 
-        return jsonify({})
+        return jsonify({}) #Không ghi thì trả JSON về
 
     records.reverse()
     
@@ -1305,6 +1438,9 @@ def get_json(device_id):
         }
     })
 
+# Hàm kiểm tra trạng thái online/offline của các trạm đo.
+# Nếu trạm online nhưng quá 30 giây không gửi dữ liệu mới,
+# hệ thống chuyển sang offline và tạo cảnh báo mất kết nối.
 def check_offline_devices():
     with app.app_context():
         now = datetime.now()
@@ -1337,6 +1473,8 @@ def check_offline_devices():
 scheduler.add_job(id='Monitor_Offline_Devices', func=check_offline_devices, trigger='interval', seconds=10)
 scheduler.start()
 
+# API kiểm tra trạng thái load mô hình AI.
+# Dùng để debug khi deploy lên server, đặc biệt là kiểm tra model.tflite và scaler.
 @app.route('/api/ai-status')
 def ai_status():
     BASE_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -1358,6 +1496,8 @@ def ai_status():
         "ai_load_error": ai_load_error
     })
 
+# API lấy dữ liệu GPS trong 1 giờ gần nhất của thiết bị.
+# Frontend dùng danh sách tọa độ này để vẽ đường di chuyển/tracking trên bản đồ.
 @app.route('/api/tracking/<device_id>', methods=['GET'])
 def get_device_tracking(device_id):
     # Lấy dữ liệu tọa độ trong 1 giờ qua, sắp xếp từ cũ đến mới để vẽ đường đi
@@ -1375,6 +1515,7 @@ def get_device_tracking(device_id):
             route_coords.append([data.lat, data.lng])
             
     return jsonify({"route": route_coords})
+
 
 def calculate_vn_aqi_pm25(pm25_concentration):
     """
@@ -1418,7 +1559,7 @@ def calculate_vn_aqi_pm25(pm25_concentration):
 
 def build_hourly_groups_from_raw_records(device_id):
     """
-    Gom dữ liệu raw thành dữ liệu giờ theo đúng mốc ban đầu. Do thowfiời  kghioaonng kịp triển khai nên phải dùng cách này.
+    Gom dữ liệu raw thành dữ liệu giờ theo đúng mốc ban đầu. Do thời gian không kịp triển khai nên phải dùng cách này.
 
     Quy ước:
     - 120 bản ghi raw = 1 giờ
@@ -1493,6 +1634,8 @@ def build_hourly_groups_from_raw_records(device_id):
 
     return hourly_data, total_raw_records, full_group_count, is_cold_start
 
+
+# API Dự báo AQI trong 3 giờ tiếp theo
 @app.route('/api/predict-aqi', methods=['GET'])
 @login_required
 def get_aqi_prediction():
@@ -1539,6 +1682,7 @@ def get_aqi_prediction():
         aqi_h2 = calculate_vn_aqi_pm25(pm25_h2)
         aqi_h3 = calculate_vn_aqi_pm25(pm25_h3)
 
+        #trả JSON
         return jsonify({
             "status": "success",
             "parameter": "VN_AQI",
@@ -1574,6 +1718,7 @@ def get_aqi_prediction():
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
 
+# Trang HTML dự báo cho thiết bị bất kỳ
 @app.route('/du-bao/<device_id>')
 def forecast_detail(device_id):
 
@@ -1581,10 +1726,10 @@ def forecast_detail(device_id):
     
     return render_template('du_bao.html', device_id=device_id, station_name=station_name)
 
+#API gọi thời tiết trên weather forecast để hiển thị dự báo giờ tiếp theo
 @app.route('/api/weather-forecast', methods=['GET'])
 def get_weather_forecast():
     try:
-        # Thay bằng API Key thật của bạn
         API_KEY = "e6a83812c0fc5544a6f250b64dd37441"
         
         # Tọa độ mặc định (Hà Nội)

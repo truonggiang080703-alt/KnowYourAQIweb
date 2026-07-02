@@ -1,18 +1,41 @@
+// ==========================================================
+// File: account.js
+// Chức năng:
+// - Xử lý đăng nhập tài khoản người dùng
+// - Xử lý đăng ký tài khoản mới
+// - Xử lý đổi mật khẩu cho người dùng đã đăng nhập
+// - Bắt sự kiện nhấn phím Enter trong form đăng nhập/đăng ký
+//
+// File này giao tiếp với các API Flask trong app.py:
+// - /api/login
+// - /api/register
+// - /api/change_password
+// ==========================================================
+
+
 function checkLoginEnter(event) {
     if (event.key === "Enter") loginUser();
 }
 
+/*
+ * Chức năng:
+ * - Bắt sự kiện người dùng nhấn phím Enter trong form đăng nhập.
+ * - Nếu người dùng nhấn Enter, gọi hàm loginUser() để gửi thông tin đăng nhập.
+ */
+//============================================================
+
 function loginUser() {
+    // Lấy dữ liệu từ các ô nhập trên giao diện
     const user = document.getElementById('loginUsername').value.trim();
     const pass = document.getElementById('loginPassword').value.trim();
     const errorDiv = document.getElementById('loginError');
-
+    // Kiểm tra nếu người dùng chưa nhập đủ thông tin
     if (!user || !pass) {
         errorDiv.innerText = "Vui lòng nhập tên đăng nhập và mật khẩu!";
         errorDiv.classList.remove('d-none');
         return;
     }
-
+    // Gửi username và password lên server Flask để kiểm tra
     fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -24,14 +47,30 @@ function loginUser() {
             window.location.href = '/quan-ly'; // Thành công thì đẩy vào trang quản lý
         } else {
             errorDiv.innerText = data.message;
-            errorDiv.classList.remove('d-none');
+            errorDiv.classList.remove('d-none'); // Thất bại thì hiển thị lỗi server trả về
         }
     });
 }
 
+/*
+ * Hàm loginUser():
+ * - Lấy tên đăng nhập và mật khẩu từ giao diện login.html.
+ * - Kiểm tra người dùng đã nhập đủ thông tin hay chưa.
+ * - Gửi dữ liệu đăng nhập đến API /api/login bằng phương thức POST.
+ * - Nếu đăng nhập thành công, chuyển người dùng sang trang quản lý thiết bị.
+ * - Nếu đăng nhập thất bại, hiển thị thông báo lỗi trên giao diện.
+ */
+//=====================================================================
+
 function checkRegEnter(event) {
     if (event.key === "Enter") registerUser();
 }
+/*
+ * Hàm checkRegEnter(event):
+ * - Bắt sự kiện người dùng nhấn phím Enter trong form đăng ký.
+ * - Nếu người dùng nhấn Enter, gọi hàm registerUser().
+ */
+//================================================================
 
 function registerUser() {
     const email = document.getElementById('regEmail').value.trim();
@@ -69,6 +108,16 @@ function registerUser() {
     });
 }
 
+/*
+ * Hàm registerUser():
+ * - Lấy email, username, password và xác nhận mật khẩu từ register.html.
+ * - Kiểm tra dữ liệu nhập có bị thiếu hay không.
+ * - Kiểm tra mật khẩu và xác nhận mật khẩu có trùng nhau hay không.
+ * - Gửi dữ liệu đăng ký đến API /api/register.
+ * - Nếu đăng ký thành công, chuyển người dùng sang trang đăng nhập.
+ * - Nếu đăng ký lỗi, hiển thị thông báo lỗi.
+ */
+//=====================================================================
 function changePassword() {
     const oldPass = document.getElementById('oldPassword').value;
     const newPass = document.getElementById('newPassword').value;
@@ -122,3 +171,13 @@ function changePassword() {
         errorDiv.classList.remove('d-none');
     });
 }
+
+/*
+ * Hàm changePassword():
+ * - Lấy mật khẩu hiện tại, mật khẩu mới và xác nhận mật khẩu mới từ tai_khoan.html.
+ * - Kiểm tra người dùng đã nhập đầy đủ thông tin chưa.
+ * - Kiểm tra mật khẩu mới và xác nhận mật khẩu mới có khớp nhau không.
+ * - Gửi yêu cầu đổi mật khẩu đến API /api/change_password.
+ * - Nếu đổi thành công, hiển thị thông báo màu xanh và xóa trắng các ô nhập.
+ * - Nếu lỗi, hiển thị thông báo màu đỏ.
+ */

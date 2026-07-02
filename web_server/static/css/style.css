@@ -1,12 +1,12 @@
 @font-face {
-    font-family: 'iCielCadena'; /* Tên bạn tự đặt để gọi sau này */
+    font-family: 'iCielCadena'; /* Tên tự đặt để gọi sau này */
     src: url('../fonts/iciel Cadena.ttf') format('truetype');
     font-weight: normal;
     font-style: normal;
 }
 
 @font-face {
-    font-family: 'iCielPacifico'; /* Tên bạn tự đặt để gọi sau này */
+    font-family: 'iCielPacifico'; /* tự đặt để gọi sau này */
     src: url('../fonts/iCiel Pacifico.ttf') format('truetype');
     font-weight: normal;
     font-style: normal;

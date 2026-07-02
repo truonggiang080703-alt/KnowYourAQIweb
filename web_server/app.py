@@ -1363,7 +1363,6 @@ def get_device_tracking(device_id):
     # Lấy dữ liệu tọa độ trong 1 giờ qua, sắp xếp từ cũ đến mới để vẽ đường đi
     one_hour_ago = datetime.now() - timedelta(hours=1)
     
-    # Giả sử bảng Database của bạn tên là SensorData
     tracking_data = SensorData.query.filter(
         SensorData.device_id == device_id,
         SensorData.timestamp >= one_hour_ago

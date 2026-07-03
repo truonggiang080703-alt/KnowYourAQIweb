@@ -33,9 +33,27 @@
         </div>
     </div>
 
-    <div class="card shadow-sm rounded-4 mb-4">
-        <div class="card-body" style="min-height: 400px;">
-            <canvas id="forecastChart"></canvas>
+    <!-- Biểu đồ dự báo PM2.5 -->
+    <div class="card mt-4 shadow-sm">
+        <div class="card-header fw-bold text-primary">
+            Biểu đồ dự báo nồng độ PM2.5
+        </div>
+        <div class="card-body">
+            <div style="height: 320px;">
+                <canvas id="pm25ForecastChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Biểu đồ dự báo VN_AQI -->
+    <div class="card mt-4 shadow-sm">
+        <div class="card-header fw-bold text-primary">
+            Biểu đồ dự báo chỉ số VN_AQI
+        </div>
+        <div class="card-body">
+            <div style="height: 320px;">
+                <canvas id="aqiForecastChart"></canvas>
+            </div>
         </div>
     </div>
 </div>
@@ -91,60 +109,108 @@
                     ${makeForecastRow('Giờ thứ 3', h3)}
                 `;
 
-                const ctx = document.getElementById('forecastChart').getContext('2d');
+                const labels = ['Giờ thứ 1', 'Giờ thứ 2', 'Giờ thứ 3'];
 
-                new Chart(ctx, {
+                // ==============================
+                // BIỂU ĐỒ 1: PM2.5 DỰ BÁO
+                // ==============================
+                const pm25Ctx = document.getElementById('pm25ForecastChart').getContext('2d');
+
+                new Chart(pm25Ctx, {
                     type: 'line',
                     data: {
-                        labels: ['Giờ thứ 1', 'Giờ thứ 2', 'Giờ thứ 3'],
-                        datasets: [
-                            {
-                                label: 'Dự báo PM2.5 (µg/m³)',
-                                data: [h1.pm25, h2.pm25, h3.pm25],
-                                borderColor: 'rgba(220, 53, 69, 1)',
-                                backgroundColor: 'rgba(220, 53, 69, 0.2)',
-                                borderWidth: 3,
-                                fill: true,
-                                tension: 0.4,
-                                yAxisID: 'y'
-                            },
-                            {
-                                label: 'Dự báo VN_AQI',
-                                data: [h1.aqi, h2.aqi, h3.aqi],
-                                borderColor: 'rgba(13, 110, 253, 1)',
-                                backgroundColor: 'rgba(13, 110, 253, 0.15)',
-                                borderWidth: 3,
-                                fill: false,
-                                tension: 0.4,
-                                yAxisID: 'y1'
-                            }
-                        ]
+                        labels: labels,
+                        datasets: [{
+                            label: 'PM2.5 dự báo (µg/m³)',
+                            data: [h1.pm25, h2.pm25, h3.pm25],
+                            borderColor: 'rgba(220, 53, 69, 1)',
+                            backgroundColor: 'rgba(220, 53, 69, 0.2)',
+                            borderWidth: 3,
+                            pointRadius: 5,
+                            pointHoverRadius: 7,
+                            fill: true,
+                            tension: 0.35
+                        }]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        interaction: {
-                            mode: 'index',
-                            intersect: false
+                        plugins: {
+                            legend: {
+                                display: true
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return `PM2.5: ${context.raw} µg/m³`;
+                                    }
+                                }
+                            }
                         },
                         scales: {
                             y: {
                                 beginAtZero: true,
-                                position: 'left',
                                 title: {
                                     display: true,
                                     text: 'PM2.5 (µg/m³)'
                                 }
                             },
-                            y1: {
+                            x: {
+                                title: {
+                                    display: true,
+                                    text: 'Mốc dự báo'
+                                }
+                            }
+                        }
+                    }
+                });
+
+                // ==============================
+                // BIỂU ĐỒ 2: VN_AQI DỰ BÁO
+                // ==============================
+                const aqiCtx = document.getElementById('aqiForecastChart').getContext('2d');
+
+                new Chart(aqiCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'VN_AQI dự báo',
+                            data: [h1.aqi, h2.aqi, h3.aqi],
+                            backgroundColor: [h1.color, h2.color, h3.color],
+                            borderColor: [h1.color, h2.color, h3.color],
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: true
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const levels = [h1.level, h2.level, h3.level];
+                                        return `VN_AQI: ${context.raw} - ${levels[context.dataIndex]}`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            y: {
                                 beginAtZero: true,
-                                position: 'right',
+                                suggestedMax: 100,
                                 title: {
                                     display: true,
                                     text: 'VN_AQI'
-                                },
-                                grid: {
-                                    drawOnChartArea: false
+                                }
+                            },
+                            x: {
+                                title: {
+                                    display: true,
+                                    text: 'Mốc dự báo'
                                 }
                             }
                         }

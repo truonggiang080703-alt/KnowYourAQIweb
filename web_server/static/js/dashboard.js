@@ -295,36 +295,77 @@ function fetchData() {
 }
 
 function loadForecastSummary() {
-    // 1. Gọi API dự báo Bụi 
-     fetch(`/api/predict-aqi?device_id=${currentDeviceId}&t=${new Date().getTime()}`, { cache: "no-store" })
+    // Gọi API dự báo PM2.5/VN_AQI theo đúng device_id hiện tại
+    fetch(`/api/predict-aqi?device_id=${currentDeviceId}`, { cache: "no-store" })
         .then(res => res.json())
         .then(data => {
             if (data.status === 'success') {
-                document.getElementById('forecast-aqi-1').innerText = data.predictions.hour_1.aqi;
-                document.getElementById('forecast-aqi-2').innerText = data.predictions.hour_2.aqi;
-                document.getElementById('forecast-aqi-3').innerText = data.predictions.hour_3.aqi;
+                const h1 = data.predictions.hour_1;
+                const h2 = data.predictions.hour_2;
+                const h3 = data.predictions.hour_3;
 
-                document.getElementById('forecast-aqi-1').style.color = data.predictions.hour_1.color;
-                document.getElementById('forecast-aqi-2').style.color = data.predictions.hour_2.color;
-                document.getElementById('forecast-aqi-3').style.color = data.predictions.hour_3.color;
+                updateForecastBox(1, h1);
+                updateForecastBox(2, h2);
+                updateForecastBox(3, h3);
+            } else {
+                console.error("Lỗi API dự báo:", data.message);
+                showForecastError();
             }
-        });
-
-    // 2. Gọi API dự báo Thời tiết (Nhiệt độ)
-    fetch(`/api/weather-forecast`)
-        .then(res => res.json())
-        .then(data => {
-            if(data.status === 'success') {
-                let temp = data.temperature; // Nhiệt độ độ C
-                
-                // Gắn nhiệt độ chuẩn xác vào các mốc thời gian
-                document.getElementById('forecast-temp-1').innerText = temp;
-                document.getElementById('forecast-temp-2').innerText = temp;
-                document.getElementById('forecast-temp-3').innerText = temp;
-            }
+        })
+        .catch(error => {
+            console.error("Lỗi khi gọi API dự báo:", error);
+            showForecastError();
         });
 }
-document.addEventListener("DOMContentLoaded", loadForecastSummary);
+
+function updateForecastBox(hourIndex, forecastData) {
+    const aqiElement = document.getElementById(`forecast-aqi-${hourIndex}`);
+    const pm25Element = document.getElementById(`forecast-pm25-${hourIndex}`);
+    const levelElement = document.getElementById(`forecast-level-${hourIndex}`);
+
+    if (!forecastData) return;
+
+    if (aqiElement) {
+        aqiElement.innerText = Math.round(forecastData.aqi);
+        aqiElement.style.color = forecastData.color || "#000000";
+    }
+
+    if (pm25Element) {
+        pm25Element.innerText = forecastData.pm25;
+    }
+
+    if (levelElement) {
+        levelElement.innerText = forecastData.level || "--";
+        levelElement.style.backgroundColor = forecastData.color || "#6c757d";
+
+        // Nếu màu nền là vàng thì chữ nên để màu đen cho dễ đọc
+        if (forecastData.color === "#FFFF00") {
+            levelElement.style.color = "#000000";
+        } else {
+            levelElement.style.color = "#ffffff";
+        }
+    }
+}
+
+function showForecastError() {
+    for (let i = 1; i <= 3; i++) {
+        const aqiElement = document.getElementById(`forecast-aqi-${i}`);
+        const pm25Element = document.getElementById(`forecast-pm25-${i}`);
+        const levelElement = document.getElementById(`forecast-level-${i}`);
+
+        if (aqiElement) aqiElement.innerText = "--";
+        if (pm25Element) pm25Element.innerText = "--";
+        if (levelElement) {
+            levelElement.innerText = "Chưa đủ dữ liệu";
+            levelElement.style.backgroundColor = "#6c757d";
+            levelElement.style.color = "#ffffff";
+        }
+    }
+}
+document.addEventListener("DOMContentLoaded", function () {
+    loadForecastSummary();                 // Gọi dự báo ngay khi mở trang
+    setInterval(loadForecastSummary, 300000); // Gọi lại mỗi 300000 ms = 5 phút
+});
 
 
 // 5. KÍCH HOẠT HỆ THỐNG

@@ -20,12 +20,13 @@
                     <thead class="table-light">
                         <tr>
                             <th>Mốc thời gian</th>
-                            <th>Chỉ số VN_AQI</th>
-                            <th>Đánh giá rủi ro</th>
+                            <th>PM2.5 dự báo (µg/m³)</th>
+                            <th>VN_AQI dự báo</th>
+                            <th>Trạng thái CLKK</th>
                         </tr>
                     </thead>
                     <tbody id="detail-forecast-table">
-                        <tr><td colspan="3">Đang dùng AI tính toán...</td></tr>
+                        <tr><td colspan="4">Đang dùng AI tính toán...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -50,7 +51,7 @@
                 if (data.status !== 'success') {
                     document.getElementById('detail-forecast-table').innerHTML = `
                         <tr>
-                            <td colspan="3" class="text-danger fw-bold">
+                            <td colspan="4" class="text-danger fw-bold text-center">
                                 Không dự báo được: ${data.message || 'Lỗi không xác định'}
                             </td>
                         </tr>
@@ -62,37 +63,32 @@
                 const h2 = data.predictions.hour_2;
                 const h3 = data.predictions.hour_3;
 
+                function getBadgeTextColor(color) {
+                    return color === "#FFFF00" ? "#000000" : "#ffffff";
+                }
+
+                function makeForecastRow(label, item) {
+                    const textColor = getBadgeTextColor(item.color);
+
+                    return `
+                        <tr>
+                            <td>${label}</td>
+                            <td class="fw-bold">${item.pm25}</td>
+                            <td class="fw-bold">${item.aqi}</td>
+                            <td>
+                                <span class="badge rounded-pill"
+                                      style="background-color:${item.color}; color:${textColor};">
+                                    ${item.level}
+                                </span>
+                            </td>
+                        </tr>
+                    `;
+                }
+
                 document.getElementById('detail-forecast-table').innerHTML = `
-                    <tr>
-                        <td>Giờ thứ 1</td>
-                        <td class="fw-bold">${h1.aqi}</td>
-                        <td>
-                            <span class="badge" style="background-color:${h1.color}; color:#000;">
-                                ${h1.level}
-                            </span>
-                            <div class="small text-muted mt-1">PM2.5: ${h1.pm25} µg/m³</div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td>Giờ thứ 2</td>
-                        <td class="fw-bold">${h2.aqi}</td>
-                        <td>
-                            <span class="badge" style="background-color:${h2.color}; color:#000;">
-                                ${h2.level}
-                            </span>
-                            <div class="small text-muted mt-1">PM2.5: ${h2.pm25} µg/m³</div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td>Giờ thứ 3</td>
-                        <td class="fw-bold">${h3.aqi}</td>
-                        <td>
-                            <span class="badge" style="background-color:${h3.color}; color:#000;">
-                                ${h3.level}
-                            </span>
-                            <div class="small text-muted mt-1">PM2.5: ${h3.pm25} µg/m³</div>
-                        </td>
-                    </tr>
+                    ${makeForecastRow('Giờ thứ 1', h1)}
+                    ${makeForecastRow('Giờ thứ 2', h2)}
+                    ${makeForecastRow('Giờ thứ 3', h3)}
                 `;
 
                 const ctx = document.getElementById('forecastChart').getContext('2d');
@@ -101,25 +97,54 @@
                     type: 'line',
                     data: {
                         labels: ['Giờ thứ 1', 'Giờ thứ 2', 'Giờ thứ 3'],
-                        datasets: [{
-                            label: 'Dự báo VN_AQI',
-                            data: [h1.aqi, h2.aqi, h3.aqi],
-                            borderColor: 'rgba(220, 53, 69, 1)',
-                            backgroundColor: 'rgba(220, 53, 69, 0.2)',
-                            borderWidth: 3,
-                            fill: true,
-                            tension: 0.4
-                        }]
+                        datasets: [
+                            {
+                                label: 'Dự báo PM2.5 (µg/m³)',
+                                data: [h1.pm25, h2.pm25, h3.pm25],
+                                borderColor: 'rgba(220, 53, 69, 1)',
+                                backgroundColor: 'rgba(220, 53, 69, 0.2)',
+                                borderWidth: 3,
+                                fill: true,
+                                tension: 0.4,
+                                yAxisID: 'y'
+                            },
+                            {
+                                label: 'Dự báo VN_AQI',
+                                data: [h1.aqi, h2.aqi, h3.aqi],
+                                borderColor: 'rgba(13, 110, 253, 1)',
+                                backgroundColor: 'rgba(13, 110, 253, 0.15)',
+                                borderWidth: 3,
+                                fill: false,
+                                tension: 0.4,
+                                yAxisID: 'y1'
+                            }
+                        ]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
+                        interaction: {
+                            mode: 'index',
+                            intersect: false
+                        },
                         scales: {
                             y: {
                                 beginAtZero: true,
+                                position: 'left',
+                                title: {
+                                    display: true,
+                                    text: 'PM2.5 (µg/m³)'
+                                }
+                            },
+                            y1: {
+                                beginAtZero: true,
+                                position: 'right',
                                 title: {
                                     display: true,
                                     text: 'VN_AQI'
+                                },
+                                grid: {
+                                    drawOnChartArea: false
                                 }
                             }
                         }
@@ -130,7 +155,7 @@
                 console.error("Lỗi dự báo chi tiết:", error);
                 document.getElementById('detail-forecast-table').innerHTML = `
                     <tr>
-                        <td colspan="3" class="text-danger fw-bold">
+                        <td colspan="4" class="text-danger fw-bold text-center">
                             Lỗi kết nối tới API dự báo. Vui lòng mở F12 → Console để xem chi tiết.
                         </td>
                     </tr>

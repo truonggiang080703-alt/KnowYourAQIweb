@@ -960,45 +960,6 @@ def reset_password():
     return jsonify ({"success": False, "message": "Đã có lỗi xảy ra!"})
 
 
-#------------------------------------------------------------------
-# Các API phục vụ việc dự báo chất lượng không khí trong 3 giờ tiếp theo
-#------------------------------------------------------------------
-def predict_next_3_hours(past_24h_data):
-    if interpreter is None or input_details is None or output_details is None or air_scaler is None:
-        raise RuntimeError(
-            "AI model/scaler chưa load thành công. "
-            "Kiểm tra log Render phần AI FILE CHECK và LỖI LOAD AI."
-        )
-    # 1. Chuẩn hóa dữ liệu đầu vào về dải [0, 1] sử dụng scaler đã train
-    scaled_input = air_scaler.transform(past_24h_data)
-    
-    # 2. Định hình lại ma trận về cấu trúc 3D (1 mẫu, 24 giờ, 5 đặc trưng) để đưa vào mạng LSTM
-    lstm_input = np.reshape(scaled_input, (1, 24, 5))
-    
-    # 3. Chạy TFLite dự đoán
-    # Ép biến lstm_input thành kiểu float32 chuẩn của TFLite
-    input_data = np.array(lstm_input, dtype=np.float32)
-
-    # Bơm dữ liệu vào mạng AI
-    interpreter.set_tensor(input_details[0]['index'], input_data)
-
-    # Bấm nút cho AI suy luận
-    interpreter.invoke()
-
-    # Lấy mảng kết quả dự đoán ra (Biến này thay thế hoàn toàn cho scaled_prediction cũ)
-    prediction_array = interpreter.get_tensor(output_details[0]['index'])
-    
-    # 4. Giải chuẩn hóa (Inverse Transform) để đưa giá trị về đơn vị gốc (µg/m³)
-    # Tạo ma trận tạm thời 5 cột phục vụ giải scale
-    dummy_matrix = np.zeros((3, 5))
-    
-    # Nhét 3 giá trị dự báo từ mảng prediction_array vào cột PM25 (cột 0)
-    dummy_matrix[:, 0] = prediction_array[0] 
-    
-    rescaled_result = air_scaler.inverse_transform(dummy_matrix)
-    
-    # Trả về list chứa 3 giá trị dự báo thực tế cho T+1, T+2, T+3
-    return rescaled_result[:, 0].tolist()
 
 MQTT_BROKER = "4be6f70b9838403cb310e592835d38af.s1.eu.hivemq.cloud" # Địa chỉ máy chủ MQTT (Đã được mã hóa TLS trên HiveMQ Cloud)
 MQTT_PORT = 8883 # BẮT BUỘC là 8883 (Cổng mã hóa TLS)
@@ -1473,6 +1434,26 @@ def check_offline_devices():
 scheduler.add_job(id='Monitor_Offline_Devices', func=check_offline_devices, trigger='interval', seconds=10)
 scheduler.start()
 
+# API lấy dữ liệu GPS trong 1 giờ gần nhất của thiết bị.
+# Frontend dùng danh sách tọa độ này để vẽ đường di chuyển/tracking trên bản đồ.
+@app.route('/api/tracking/<device_id>', methods=['GET'])
+def get_device_tracking(device_id):
+    # Lấy dữ liệu tọa độ trong 1 giờ qua, sắp xếp từ cũ đến mới để vẽ đường đi
+    one_hour_ago = datetime.now() - timedelta(hours=1)
+    
+    tracking_data = SensorData.query.filter(
+        SensorData.device_id == device_id,
+        SensorData.timestamp >= one_hour_ago
+    ).order_by(SensorData.timestamp.asc()).all()
+    
+    route_coords = []
+    for data in tracking_data:
+        # Loại bỏ các tọa độ nhiễu hoặc chưa bắt được GPS (0.0)
+        if data.lat != 0.0 and data.lng != 0.0:
+            route_coords.append([data.lat, data.lng])
+            
+    return jsonify({"route": route_coords})
+
 # API kiểm tra trạng thái load mô hình AI.
 # Dùng để debug khi deploy lên server, đặc biệt là kiểm tra model.tflite và scaler.
 @app.route('/api/ai-status')
@@ -1496,25 +1477,46 @@ def ai_status():
         "ai_load_error": ai_load_error
     })
 
-# API lấy dữ liệu GPS trong 1 giờ gần nhất của thiết bị.
-# Frontend dùng danh sách tọa độ này để vẽ đường di chuyển/tracking trên bản đồ.
-@app.route('/api/tracking/<device_id>', methods=['GET'])
-def get_device_tracking(device_id):
-    # Lấy dữ liệu tọa độ trong 1 giờ qua, sắp xếp từ cũ đến mới để vẽ đường đi
-    one_hour_ago = datetime.now() - timedelta(hours=1)
+
+#------------------------------------------------------------------
+# Các API phục vụ việc dự báo chất lượng không khí trong 3 giờ tiếp theo
+#------------------------------------------------------------------
+def predict_next_3_hours(past_24h_data):
+    if interpreter is None or input_details is None or output_details is None or air_scaler is None:
+        raise RuntimeError(
+            "AI model/scaler chưa load thành công. "
+            "Kiểm tra log Render phần AI FILE CHECK và LỖI LOAD AI."
+        )
+    # 1. Chuẩn hóa dữ liệu đầu vào về dải [0, 1] sử dụng scaler đã train
+    scaled_input = air_scaler.transform(past_24h_data)
     
-    tracking_data = SensorData.query.filter(
-        SensorData.device_id == device_id,
-        SensorData.timestamp >= one_hour_ago
-    ).order_by(SensorData.timestamp.asc()).all()
+    # 2. Định hình lại ma trận về cấu trúc 3D (1 mẫu, 24 giờ, 5 đặc trưng) để đưa vào mạng LSTM
+    lstm_input = np.reshape(scaled_input, (1, 24, 5))
     
-    route_coords = []
-    for data in tracking_data:
-        # Loại bỏ các tọa độ nhiễu hoặc chưa bắt được GPS (0.0)
-        if data.lat != 0.0 and data.lng != 0.0:
-            route_coords.append([data.lat, data.lng])
-            
-    return jsonify({"route": route_coords})
+    # 3. Chạy TFLite dự đoán
+    # Ép biến lstm_input thành kiểu float32 chuẩn của TFLite
+    input_data = np.array(lstm_input, dtype=np.float32)
+
+    # Bơm dữ liệu vào mạng AI
+    interpreter.set_tensor(input_details[0]['index'], input_data)
+
+    # Bấm nút cho AI suy luận
+    interpreter.invoke()
+
+    # Lấy mảng kết quả dự đoán ra (Biến này thay thế hoàn toàn cho scaled_prediction cũ)
+    prediction_array = interpreter.get_tensor(output_details[0]['index'])
+    
+    # 4. Giải chuẩn hóa (Inverse Transform) để đưa giá trị về đơn vị gốc (µg/m³)
+    # Tạo ma trận tạm thời 5 cột phục vụ giải scale
+    dummy_matrix = np.zeros((3, 5))
+    
+    # Nhét 3 giá trị dự báo từ mảng prediction_array vào cột PM25 (cột 0)
+    dummy_matrix[:, 0] = prediction_array[0] 
+    
+    rescaled_result = air_scaler.inverse_transform(dummy_matrix)
+    
+    # Trả về list chứa 3 giá trị dự báo thực tế cho T+1, T+2, T+3
+    return rescaled_result[:, 0].tolist()
 
 
 def calculate_vn_aqi_pm25(pm25_concentration):
@@ -1643,12 +1645,14 @@ def get_aqi_prediction():
         # 1. Lấy mã trạm từ URL (Ví dụ web gọi: /api/predict-aqi?device_id=FAKE_001)
         device_id = request.args.get('device_id')
 
+        # 2. Kiểm tra có truyền device_id hay không
         if not device_id:
             return jsonify({
                 "status": "error",
                 "message": "Thiếu device_id"
             }), 400
 
+        # 3. Kiểm tra thiết bị có tồn tại và có thuộc tài khoản đang đăng nhập không
         device = Device.query.get(device_id)
         if not device or device.user_id != current_user.id:
             return jsonify({
@@ -1656,9 +1660,17 @@ def get_aqi_prediction():
                 "message": "Bạn không có quyền truy cập trạm này"
             }), 403
         
-        # 3. Gom dữ liệu raw 30 giây thành dữ liệu trung bình theo giờ
+        # 4. Kiểm tra mô hình AI và scaler đã được load thành công chưa
+        if interpreter is None or air_scaler is None:
+            return jsonify({
+                "status": "error",
+                "message": f"Mô hình AI chưa được tải thành công: {ai_load_error}"
+            }), 500
+        
+        # 5. Gom dữ liệu raw 30 giây thành dữ liệu trung bình theo giờ
         past_data, raw_records_used, full_hour_groups, is_cold_start = build_hourly_groups_from_raw_records(device_id)
-
+        
+        # 6. Nếu không có nhóm giờ nào thì không thể dự báo
         if len(past_data) == 0:
             return jsonify({
                 "status": "error",
@@ -1668,21 +1680,40 @@ def get_aqi_prediction():
                 )
             }), 400
 
+        # 7. Đảm bảo chỉ đưa đúng 24 nhóm giờ vào mô hình
+        past_data = past_data[-N_PAST_HOURS:]
+
+        # 8. Chuyển dữ liệu đầu vào sang numpy array dạng float32 cho TFLite
         past_24h_array = np.array(past_data, dtype=np.float32)
-        
-        # 4. Gọi hàm dự báo AI (đã dùng TFLite siêu nhẹ)
+
+        # 9. Gọi mô hình TFLite để dự báo PM2.5 trong 3 giờ tiếp theo
         forecast_results = predict_next_3_hours(past_24h_array)
+
+        # 10. Kiểm tra mô hình có trả đủ 3 giá trị dự báo không
+        if forecast_results is None or len(forecast_results) < 3:
+            return jsonify({
+                "status": "error",
+                "message": "Mô hình AI không trả về đủ 3 giá trị dự báo"
+            }), 500
         
-        # 5. Trả kết quả JSON về cho giao diện Web hiển thị lên đồ thị
+
+        # 11. Làm tròn kết quả PM2.5 dự báo
         pm25_h1 = round(float(forecast_results[0]), 2)
         pm25_h2 = round(float(forecast_results[1]), 2)
         pm25_h3 = round(float(forecast_results[2]), 2)
+
+        # 12. Chặn giá trị âm nếu mô hình dự báo ra số âm
+        pm25_h1 = max(pm25_h1, 0)
+        pm25_h2 = max(pm25_h2, 0)
+        pm25_h3 = max(pm25_h3, 0)
+
+        #13. Tính VN_AQI tương ứng từ PM2.5 dự báo
 
         aqi_h1 = calculate_vn_aqi_pm25(pm25_h1)
         aqi_h2 = calculate_vn_aqi_pm25(pm25_h2)
         aqi_h3 = calculate_vn_aqi_pm25(pm25_h3)
 
-        #trả JSON
+        #14. trả JSON về frontend để hiển thị PM2.5, VN_AQI và trạng thái CLKK dự báo
         return jsonify({
             "status": "success",
             "parameter": "VN_AQI",

@@ -14,8 +14,13 @@ model = tf.keras.models.load_model(h5_path, compile=False)  # Load mô hình LST
 
 converter = tf.lite.TFLiteConverter.from_keras_model(model)  # Tạo bộ chuyển đổi TFLite từ mô hình Keras đã load
 
-converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS]  # Chỉ sử dụng các toán tử TFLite chuẩn để tăng khả năng chạy trên server nhẹ
-converter.optimizations = []  # Không bật tối ưu hóa/quantization để giữ độ chính xác gần với model gốc nhất
+converter.target_spec.supported_ops = [
+    tf.lite.OpsSet.TFLITE_BUILTINS,
+    tf.lite.OpsSet.SELECT_TF_OPS
+]
+
+converter._experimental_lower_tensor_list_ops = False
+converter.optimizations = []
 
 tflite_model = converter.convert()  # Thực hiện quá trình chuyển đổi mô hình từ Keras .h5 sang TFLite
 

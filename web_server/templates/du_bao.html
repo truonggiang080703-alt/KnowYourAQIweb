@@ -96,16 +96,96 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-    document.addEventListener("DOMContentLoaded", function() {
-        loadPredictionHistory();
+    function loadPredictionHistory() {
+        fetch(`/api/prediction-history/{{ device_id }}?limit=24&t=${Date.now()}`, { cache: "no-store" })
+            .then(res => res.json())
+            .then(data => {
+                console.log("Prediction history response:", data);
 
+                const tbody = document.getElementById('prediction-history-table');
+
+                if (!tbody) {
+                    console.warn("Không tìm thấy tbody #prediction-history-table");
+                    return;
+                }
+
+                if (data.status !== 'success') {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="6" class="text-danger fw-bold text-center">
+                                Không tải được lịch sử dự báo: ${data.message || 'Lỗi không xác định'}
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+
+                if (!data.history || data.history.length === 0) {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="6" class="text-muted text-center">
+                                Chưa có lịch sử dự báo đủ điều kiện hiển thị.
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+
+                tbody.innerHTML = data.history.map(row => {
+                    const coldStartBadge = row.is_cold_start
+                        ? `<div class="small text-warning mt-1">Bù dữ liệu do chưa đủ 24 nhóm</div>`
+                        : "";
+
+                    return `
+                        <tr>
+                            <td>${row.group_index}</td>
+                            <td class="text-nowrap">
+                                ${row.t0_time}
+                                ${coldStartBadge}
+                            </td>
+                            <td class="fw-bold">${row.t0_pm25_actual}</td>
+                            <td>${row.t1_pm25_pred}</td>
+                            <td>${row.t2_pm25_pred}</td>
+                            <td>${row.t3_pm25_pred}</td>
+                        </tr>
+                    `;
+                }).join('');
+            })
+            .catch(error => {
+                console.error("Lỗi tải lịch sử dự báo:", error);
+
+                const tbody = document.getElementById('prediction-history-table');
+
+                if (tbody) {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="6" class="text-danger fw-bold text-center">
+                                Lỗi kết nối tới API lịch sử dự báo.
+                            </td>
+                        </tr>
+                    `;
+                }
+            });
+    }
+
+    // ==============================
+    // HÀM LOAD DỰ BÁO HIỆN TẠI
+    // ==============================
+    function loadCurrentForecast() {
         fetch(`/api/predict-aqi?device_id={{ device_id }}&t=${Date.now()}`, { cache: "no-store" })
             .then(res => res.json())
             .then(data => {
                 console.log("Forecast detail response:", data);
 
+                const forecastTable = document.getElementById('detail-forecast-table');
+
+                if (!forecastTable) {
+                    console.error("Không tìm thấy tbody #detail-forecast-table");
+                    return;
+                }
+
                 if (data.status !== 'success') {
-                    document.getElementById('detail-forecast-table').innerHTML = `
+                    forecastTable.innerHTML = `
                         <tr>
                             <td colspan="4" class="text-danger fw-bold text-center">
                                 Không dự báo được: ${data.message || 'Lỗi không xác định'}
@@ -141,194 +221,148 @@
                     `;
                 }
 
-                function loadPredictionHistory() {
-                    fetch(`/api/prediction-history/{{ device_id }}?limit=24&t=${Date.now()}`, { cache: "no-store" })
-                        .then(res => res.json())
-                        .then(data => {
-                            console.log("Prediction history response:", data);
-
-                            const tbody = document.getElementById('prediction-history-table');
-
-                            if (data.status !== 'success') {
-                                tbody.innerHTML = `
-                                    <tr>
-                                        <td colspan="6" class="text-danger fw-bold text-center">
-                                            Không tải được lịch sử dự báo: ${data.message || 'Lỗi không xác định'}
-                                        </td>
-                                    </tr>
-                                `;
-                                return;
-                            }
-
-                            if (!data.history || data.history.length === 0) {
-                                tbody.innerHTML = `
-                                    <tr>
-                                        <td colspan="6" class="text-muted text-center">
-                                            Chưa có lịch sử dự báo đủ điều kiện hiển thị.
-                                        </td>
-                                    </tr>
-                                `;
-                                return;
-                            }
-
-                            tbody.innerHTML = data.history.map(row => {
-                                const coldStartBadge = row.is_cold_start
-                                    ? `<div class="small text-warning mt-1">Bù dữ liệu do chưa đủ 24 nhóm</div>`
-                                    : "";
-
-                                return `
-                                    <tr>
-                                        <td>${row.group_index}</td>
-                                        <td class="text-nowrap">
-                                            ${row.t0_time}
-                                            ${coldStartBadge}
-                                        </td>
-                                        <td class="fw-bold">${row.t0_pm25_actual}</td>
-                                        <td>${row.t1_pm25_pred}</td>
-                                        <td>${row.t2_pm25_pred}</td>
-                                        <td>${row.t3_pm25_pred}</td>
-                                    </tr>
-                                `;
-                            }).join('');
-                        })
-                        .catch(error => {
-                            console.error("Lỗi tải lịch sử dự báo:", error);
-
-                            document.getElementById('prediction-history-table').innerHTML = `
-                                <tr>
-                                    <td colspan="6" class="text-danger fw-bold text-center">
-                                        Lỗi kết nối tới API lịch sử dự báo.
-                                    </td>
-                                </tr>
-                            `;
-                        });
-                }
-
-                document.getElementById('detail-forecast-table').innerHTML = `
+                forecastTable.innerHTML = `
                     ${makeForecastRow('Giờ thứ 1', h1)}
                     ${makeForecastRow('Giờ thứ 2', h2)}
                     ${makeForecastRow('Giờ thứ 3', h3)}
                 `;
 
-                const labels = ['Giờ thứ 1', 'Giờ thứ 2', 'Giờ thứ 3'];
-
-                // ==============================
-                // BIỂU ĐỒ 1: PM2.5 DỰ BÁO, DẠNG ĐƯỜNG
-                // ==============================
-                const pm25Ctx = document.getElementById('pm25ForecastChart').getContext('2d');
-
-                new Chart(pm25Ctx, {
-                    type: 'line',
-                    data: {
-                        labels: labels,
-                        datasets: [{
-                            label: 'PM2.5 dự báo (µg/m³)',
-                            data: [h1.pm25, h2.pm25, h3.pm25],
-                            borderColor: 'rgba(220, 53, 69, 1)',
-                            backgroundColor: 'rgba(220, 53, 69, 0.2)',
-                            borderWidth: 3,
-                            pointRadius: 5,
-                            pointHoverRadius: 7,
-                            fill: true,
-                            tension: 0.35
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: {
-                            legend: {
-                                display: true
-                            },
-                            tooltip: {
-                                callbacks: {
-                                    label: function(context) {
-                                        return `PM2.5: ${context.raw} µg/m³`;
-                                    }
-                                }
-                            }
-                        },
-                        scales: {
-                            y: {
-                                beginAtZero: true,
-                                title: {
-                                    display: true,
-                                    text: 'PM2.5 (µg/m³)'
-                                }
-                            },
-                            x: {
-                                title: {
-                                    display: true,
-                                    text: 'Mốc dự báo'
-                                }
-                            }
-                        }
-                    }
-                });
-
-                // ==============================
-                // BIỂU ĐỒ 2: VN_AQI DỰ BÁO, DẠNG CỘT (BAR)
-                // ==============================
-                const aqiCtx = document.getElementById('aqiForecastChart').getContext('2d');
-
-                new Chart(aqiCtx, {
-                    type: 'bar',
-                    data: {
-                        labels: labels,
-                        datasets: [{
-                            label: 'VN_AQI dự báo',
-                            data: [h1.aqi, h2.aqi, h3.aqi],
-                            backgroundColor: [h1.color, h2.color, h3.color],
-                            borderColor: [h1.color, h2.color, h3.color],
-                            borderWidth: 1
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: {
-                            legend: {
-                                display: true
-                            },
-                            tooltip: {
-                                callbacks: {
-                                    label: function(context) {
-                                        const levels = [h1.level, h2.level, h3.level];
-                                        return `VN_AQI: ${context.raw} - ${levels[context.dataIndex]}`;
-                                    }
-                                }
-                            }
-                        },
-                        scales: {
-                            y: {
-                                beginAtZero: true,
-                                suggestedMax: 100,
-                                title: {
-                                    display: true,
-                                    text: 'VN_AQI'
-                                }
-                            },
-                            x: {
-                                title: {
-                                    display: true,
-                                    text: 'Mốc dự báo'
-                                }
-                            }
-                        }
-                    }
-                });
+                drawForecastCharts(h1, h2, h3);
             })
-            // Lỗi dự báo chi tiết 
             .catch(error => {
                 console.error("Lỗi dự báo chi tiết:", error);
-                document.getElementById('detail-forecast-table').innerHTML = `
-                    <tr>
-                        <td colspan="4" class="text-danger fw-bold text-center">
-                            Lỗi kết nối tới API dự báo. Vui lòng mở F12 → Console để xem chi tiết.
-                        </td>
-                    </tr>
-                `;
+
+                const forecastTable = document.getElementById('detail-forecast-table');
+
+                if (forecastTable) {
+                    forecastTable.innerHTML = `
+                        <tr>
+                            <td colspan="4" class="text-danger fw-bold text-center">
+                                Lỗi kết nối tới API dự báo. Vui lòng mở F12 → Console để xem chi tiết.
+                            </td>
+                        </tr>
+                    `;
+                }
             });
+    }
+
+    // ==============================
+    // HÀM VẼ BIỂU ĐỒ
+    // ==============================
+    function drawForecastCharts(h1, h2, h3) {
+        const labels = ['Giờ thứ 1', 'Giờ thứ 2', 'Giờ thứ 3'];
+
+        const pm25Canvas = document.getElementById('pm25ForecastChart');
+
+        if (pm25Canvas) {
+            const pm25Ctx = pm25Canvas.getContext('2d');
+
+            new Chart(pm25Ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'PM2.5 dự báo (µg/m³)',
+                        data: [h1.pm25, h2.pm25, h3.pm25],
+                        borderColor: 'rgba(220, 53, 69, 1)',
+                        backgroundColor: 'rgba(220, 53, 69, 0.2)',
+                        borderWidth: 3,
+                        pointRadius: 5,
+                        pointHoverRadius: 7,
+                        fill: true,
+                        tension: 0.35
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: true },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `PM2.5: ${context.raw} µg/m³`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'PM2.5 (µg/m³)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Mốc dự báo'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        const aqiCanvas = document.getElementById('aqiForecastChart');
+
+        if (aqiCanvas) {
+            const aqiCtx = aqiCanvas.getContext('2d');
+
+            new Chart(aqiCtx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'VN_AQI dự báo',
+                        data: [h1.aqi, h2.aqi, h3.aqi],
+                        backgroundColor: [h1.color, h2.color, h3.color],
+                        borderColor: [h1.color, h2.color, h3.color],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: true },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const levels = [h1.level, h2.level, h3.level];
+                                    return `VN_AQI: ${context.raw} - ${levels[context.dataIndex]}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            suggestedMax: 100,
+                            title: {
+                                display: true,
+                                text: 'VN_AQI'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Mốc dự báo'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    // ==============================
+    // CHẠY KHI TRANG LOAD XONG
+    // ==============================
+    document.addEventListener("DOMContentLoaded", function() {
+        loadCurrentForecast();
+        loadPredictionHistory();
     });
 </script>
 {% endblock %}

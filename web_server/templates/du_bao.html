@@ -33,6 +33,42 @@
         </div>
     </div>
 
+    <div class="card shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold text-primary mb-0">
+                <i class="fas fa-clock-rotate-left"></i>
+                Lịch sử dự báo 24 mốc gần nhất
+            </h5>
+            <small class="text-muted">
+                Tính lại từ dữ liệu raw đã lưu trong database
+            </small>
+        </div>
+
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover text-center align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>STT nhóm</th>
+                            <th>Thời gian chốt dữ liệu T0</th>
+                            <th>PM2.5 T0 thực tế (µg/m³)</th>
+                            <th>PM2.5 dự báo T1</th>
+                            <th>PM2.5 dự báo T2</th>
+                            <th>PM2.5 dự báo T3</th>
+                        </tr>
+                    </thead>
+                    <tbody id="prediction-history-table">
+                        <tr>
+                            <td colspan="6" class="text-muted">
+                                Đang tải lịch sử dự báo...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <!-- Biểu đồ dự báo PM2.5 -->
     <div class="card mt-4 shadow-sm">
         <div class="card-header fw-bold text-primary">
@@ -61,6 +97,8 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
     document.addEventListener("DOMContentLoaded", function() {
+        loadPredictionHistory();
+
         fetch(`/api/predict-aqi?device_id={{ device_id }}&t=${Date.now()}`, { cache: "no-store" })
             .then(res => res.json())
             .then(data => {
@@ -103,6 +141,69 @@
                     `;
                 }
 
+                function loadPredictionHistory() {
+                    fetch(`/api/prediction-history/{{ device_id }}?limit=24&t=${Date.now()}`, { cache: "no-store" })
+                        .then(res => res.json())
+                        .then(data => {
+                            console.log("Prediction history response:", data);
+
+                            const tbody = document.getElementById('prediction-history-table');
+
+                            if (data.status !== 'success') {
+                                tbody.innerHTML = `
+                                    <tr>
+                                        <td colspan="6" class="text-danger fw-bold text-center">
+                                            Không tải được lịch sử dự báo: ${data.message || 'Lỗi không xác định'}
+                                        </td>
+                                    </tr>
+                                `;
+                                return;
+                            }
+
+                            if (!data.history || data.history.length === 0) {
+                                tbody.innerHTML = `
+                                    <tr>
+                                        <td colspan="6" class="text-muted text-center">
+                                            Chưa có lịch sử dự báo đủ điều kiện hiển thị.
+                                        </td>
+                                    </tr>
+                                `;
+                                return;
+                            }
+
+                            tbody.innerHTML = data.history.map(row => {
+                                const coldStartBadge = row.is_cold_start
+                                    ? `<div class="small text-warning mt-1">Bù dữ liệu do chưa đủ 24 nhóm</div>`
+                                    : "";
+
+                                return `
+                                    <tr>
+                                        <td>${row.group_index}</td>
+                                        <td class="text-nowrap">
+                                            ${row.t0_time}
+                                            ${coldStartBadge}
+                                        </td>
+                                        <td class="fw-bold">${row.t0_pm25_actual}</td>
+                                        <td>${row.t1_pm25_pred}</td>
+                                        <td>${row.t2_pm25_pred}</td>
+                                        <td>${row.t3_pm25_pred}</td>
+                                    </tr>
+                                `;
+                            }).join('');
+                        })
+                        .catch(error => {
+                            console.error("Lỗi tải lịch sử dự báo:", error);
+
+                            document.getElementById('prediction-history-table').innerHTML = `
+                                <tr>
+                                    <td colspan="6" class="text-danger fw-bold text-center">
+                                        Lỗi kết nối tới API lịch sử dự báo.
+                                    </td>
+                                </tr>
+                            `;
+                        });
+                }
+
                 document.getElementById('detail-forecast-table').innerHTML = `
                     ${makeForecastRow('Giờ thứ 1', h1)}
                     ${makeForecastRow('Giờ thứ 2', h2)}
@@ -112,7 +213,7 @@
                 const labels = ['Giờ thứ 1', 'Giờ thứ 2', 'Giờ thứ 3'];
 
                 // ==============================
-                // BIỂU ĐỒ 1: PM2.5 DỰ BÁO
+                // BIỂU ĐỒ 1: PM2.5 DỰ BÁO, DẠNG ĐƯỜNG
                 // ==============================
                 const pm25Ctx = document.getElementById('pm25ForecastChart').getContext('2d');
 
@@ -166,7 +267,7 @@
                 });
 
                 // ==============================
-                // BIỂU ĐỒ 2: VN_AQI DỰ BÁO
+                // BIỂU ĐỒ 2: VN_AQI DỰ BÁO, DẠNG CỘT (BAR)
                 // ==============================
                 const aqiCtx = document.getElementById('aqiForecastChart').getContext('2d');
 
@@ -217,6 +318,7 @@
                     }
                 });
             })
+            // Lỗi dự báo chi tiết 
             .catch(error => {
                 console.error("Lỗi dự báo chi tiết:", error);
                 document.getElementById('detail-forecast-table').innerHTML = `

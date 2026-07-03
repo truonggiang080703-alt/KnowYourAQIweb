@@ -278,7 +278,7 @@ aqi_email_states = {}
 # ===== CẤU HÌNH GOM DỮ LIỆU RAW THÀNH DỮ LIỆU GIỜ =====
 RAW_RECORDS_PER_HOUR = 120   # 120 bản ghi x 30 giây = 1 giờ
 N_PAST_HOURS = 24            # LSTM cần 24 mốc giờ quá khứ
-AI_NUM_FEATURES = 4          # [PM25, PM10, CO, Temp, Hum]
+AI_NUM_FEATURES = 4          # [PM25, PM10, Temp, Hum]
 
 #CHƯƠNG 2: HIỂN THỊ GIAO DIỆN WEB VÀ GIÁM SÁT CÁC TRẠM ĐO
 
@@ -624,6 +624,60 @@ def delete_device():
 
     return jsonify({"success": True, "message": "Đã xóa thiết bị và chặn MQTT tạo lại."})
 
+VN_TIME_OFFSET = timedelta(hours=7)
+
+def format_vn_time(timestamp_value):
+    # Nếu timestamp rỗng thì trả về chuỗi rỗng
+    if not timestamp_value:
+        return ""
+
+    try:
+        # Trường hợp timestamp trong database là kiểu datetime
+        if isinstance(timestamp_value, datetime):
+            vn_time = timestamp_value + VN_TIME_OFFSET
+            return vn_time.strftime('%H:%M:%S')
+
+        # Trường hợp timestamp đang là chuỗi
+        timestamp_str = str(timestamp_value)
+
+        # Thử parse dạng: 2026-06-30 03:58:12
+        try:
+            dt = datetime.strptime(timestamp_str, '%Y-%m-%d %H:%M:%S')
+        except ValueError:
+            # Thử parse dạng có phần mili giây: 2026-06-30 03:58:12.123456
+            dt = datetime.strptime(timestamp_str, '%Y-%m-%d %H:%M:%S.%f')
+
+        # Cộng 7 giờ để chuyển từ UTC sang giờ Việt Nam
+        vn_time = dt + VN_TIME_OFFSET
+
+        # Trả về phần giờ:phút:giây để làm nhãn biểu đồ
+        return vn_time.strftime('%H:%M:%S')
+
+    except Exception:
+        # Nếu không parse được thì trả về dữ liệu gốc để tránh làm lỗi API
+        return str(timestamp_value)
+
+def format_vn_datetime(timestamp_value):
+    if not timestamp_value:
+        return ""
+
+    try:
+        if isinstance(timestamp_value, datetime):
+            vn_time = timestamp_value + VN_TIME_OFFSET
+            return vn_time.strftime('%d/%m/%Y %H:%M:%S')
+
+        timestamp_str = str(timestamp_value)
+
+        try:
+            dt = datetime.strptime(timestamp_str, '%Y-%m-%d %H:%M:%S')
+        except ValueError:
+            dt = datetime.strptime(timestamp_str, '%Y-%m-%d %H:%M:%S.%f')
+
+        vn_time = dt + VN_TIME_OFFSET
+        return vn_time.strftime('%d/%m/%Y %H:%M:%S')
+
+    except Exception:
+        return str(timestamp_value)
 
 # API '/api/data/<device_id>' để lấy dữ liệu đo của thiết bị, nhận device_id, tìm thiết bị trong cơ sở dữ liệu, kiểm tra 
 # quyền truy cập và lấy 50 điểm dữ liệu gần nhất của thiết bị, trả về JSON gồm các danh sách thời gian và các thông số đo.
@@ -642,10 +696,7 @@ def get_device_data(device_id):
     # Nhặt dữ liệu bỏ vào các danh sách (lists) riêng biệt
     times = []
     for d in data_points:
-        if d.timestamp and ' ' in d.timestamp:
-            times.append(d.timestamp.split(' ')[1]) # Cắt lấy phần giờ:phút:giây
-        else:
-            times.append(d.timestamp)
+        times.append(format_vn_time(d.timestamp))  # Chuyển timestamp UTC sang giờ Việt Nam UTC+7
     
     pm25 = [d.pm25 for d in data_points]
     pm10 = [d.pm10 for d in data_points]
@@ -1481,6 +1532,21 @@ def ai_status():
 #------------------------------------------------------------------
 # Các API phục vụ việc dự báo chất lượng không khí trong 3 giờ tiếp theo
 #------------------------------------------------------------------
+def make_ai_feature_row(pm25_vals, pm10_vals, temp_vals, hum_vals):
+    """
+    Tạo 1 dòng dữ liệu đầu vào cho mô hình AI.
+
+    Thứ tự feature phải khớp với lúc train scaler/model:
+    [PM2.5, PM10, Temp, Hum]
+    """
+
+    pm25_mean = float(np.mean(pm25_vals)) if pm25_vals else 0.0
+    pm10_mean = float(np.mean(pm10_vals)) if pm10_vals else 0.0
+    temp_mean = float(np.mean(temp_vals)) if temp_vals else 0.0
+    hum_mean = float(np.mean(hum_vals)) if hum_vals else 0.0
+
+    return [pm25_mean, pm10_mean, temp_mean, hum_mean]
+
 def predict_next_3_hours(past_24h_data):
     if interpreter is None or input_details is None or output_details is None or air_scaler is None:
         raise RuntimeError(
@@ -1490,9 +1556,8 @@ def predict_next_3_hours(past_24h_data):
     # 1. Chuẩn hóa dữ liệu đầu vào về dải [0, 1] sử dụng scaler đã train
     scaled_input = air_scaler.transform(past_24h_data)
     
-    # 2. Định hình lại ma trận về cấu trúc 3D (1 mẫu, 24 giờ, 5 đặc trưng) để đưa vào mạng LSTM
-    lstm_input = np.reshape(scaled_input, (1, 24, 5))
-    
+    # 2. Định hình lại ma trận về cấu trúc 3D để đưa vào mạng LSTM
+    lstm_input = np.reshape(scaled_input, (1, N_PAST_HOURS, AI_NUM_FEATURES))    
     # 3. Chạy TFLite dự đoán
     # Ép biến lstm_input thành kiểu float32 chuẩn của TFLite
     input_data = np.array(lstm_input, dtype=np.float32)
@@ -1508,7 +1573,7 @@ def predict_next_3_hours(past_24h_data):
     
     # 4. Giải chuẩn hóa (Inverse Transform) để đưa giá trị về đơn vị gốc (µg/m³)
     # Tạo ma trận tạm thời 5 cột phục vụ giải scale
-    dummy_matrix = np.zeros((3, 5))
+    dummy_matrix = np.zeros((3, AI_NUM_FEATURES))
     
     # Nhét 3 giá trị dự báo từ mảng prediction_array vào cột PM25 (cột 0)
     dummy_matrix[:, 0] = prediction_array[0] 
@@ -1600,26 +1665,16 @@ def build_hourly_groups_from_raw_records(device_id):
         temp_vals = [float(r.temp) for r in group if r.temp is not None]
         hum_vals  = [float(r.hum) for r in group if r.hum is not None]
 
-        co_vals = []
-        for r in group:
-            if r.co is not None:
-                co_vals.append(float(r.co))
-            elif r.co2 is not None:
-                co_vals.append(float(r.co2) / 100.0)
-            else:
-                co_vals.append(0.0)
-
         # Nếu nhóm không có PM2.5 thì bỏ qua
         if len(pm25_vals) == 0:
             continue
 
-        hourly_row = [
-            float(np.mean(pm25_vals)),
-            float(np.mean(pm10_vals)) if pm10_vals else 0.0,
-            float(np.mean(co_vals)) if co_vals else 0.0,
-            float(np.mean(temp_vals)) if temp_vals else 0.0,
-            float(np.mean(hum_vals)) if hum_vals else 0.0
-        ]
+        hourly_row = make_ai_feature_row(
+            pm25_vals=pm25_vals,
+            pm10_vals=pm10_vals,
+            temp_vals=temp_vals,
+            hum_vals=hum_vals
+        )
 
         hourly_data.append(hourly_row)
 
@@ -1636,6 +1691,69 @@ def build_hourly_groups_from_raw_records(device_id):
 
     return hourly_data, total_raw_records, full_group_count, is_cold_start
 
+def build_hourly_groups_with_meta(device_id):
+    """
+    Gom toàn bộ dữ liệu raw cũ và mới trong database thành các nhóm 120 bản ghi.
+
+    Mỗi nhóm gồm:
+    - group_index: số thứ tự nhóm
+    - t0_time: thời gian chốt nhóm, lấy timestamp của bản ghi cuối nhóm
+    - values: dữ liệu đầu vào AI [PM2.5, PM10, Temp, Hum]
+    - pm25_actual: PM2.5 trung bình thực tế của nhóm T0
+
+    Nhóm cuối nếu chưa đủ 120 bản ghi sẽ bị bỏ qua.
+    """
+
+    records = (
+        SensorData.query
+        .filter_by(device_id=device_id)
+        .order_by(SensorData.id.asc())
+        .all()
+    )
+
+    total_raw_records = len(records)
+
+    if total_raw_records < RAW_RECORDS_PER_HOUR:
+        return [], total_raw_records, 0
+
+    full_group_count = total_raw_records // RAW_RECORDS_PER_HOUR
+    usable_count = full_group_count * RAW_RECORDS_PER_HOUR
+
+    records = records[:usable_count]
+
+    hourly_groups = []
+
+    for group_idx in range(full_group_count):
+        start = group_idx * RAW_RECORDS_PER_HOUR
+        end = start + RAW_RECORDS_PER_HOUR
+        group = records[start:end]
+
+        pm25_vals = [float(r.pm25) for r in group if r.pm25 is not None]
+        pm10_vals = [float(r.pm10) for r in group if r.pm10 is not None]
+        temp_vals = [float(r.temp) for r in group if r.temp is not None]
+        hum_vals = [float(r.hum) for r in group if r.hum is not None]
+
+        # Nếu nhóm không có PM2.5 thì bỏ qua
+        if len(pm25_vals) == 0:
+            continue
+
+        pm25_mean = float(np.mean(pm25_vals))
+
+        hourly_row = make_ai_feature_row(
+            pm25_vals=pm25_vals,
+            pm10_vals=pm10_vals,
+            temp_vals=temp_vals,
+            hum_vals=hum_vals
+        )
+
+        hourly_groups.append({
+            "group_index": group_idx + 1,
+            "t0_time": group[-1].timestamp,
+            "values": hourly_row,
+            "pm25_actual": pm25_mean
+        })
+
+    return hourly_groups, total_raw_records, full_group_count
 
 # API Dự báo AQI trong 3 giờ tiếp theo
 @app.route('/api/predict-aqi', methods=['GET'])
@@ -1748,6 +1866,113 @@ def get_aqi_prediction():
         })
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
+
+@app.route('/api/prediction-history/<device_id>', methods=['GET'])
+@login_required
+def get_prediction_history(device_id):
+    try:
+        # 1. Kiểm tra thiết bị và quyền truy cập
+        device = Device.query.get(device_id)
+
+        if not device or device.user_id != current_user.id:
+            return jsonify({
+                "status": "error",
+                "message": "Bạn không có quyền truy cập trạm này"
+            }), 403
+
+        # 2. Kiểm tra mô hình AI
+        if interpreter is None or air_scaler is None:
+            return jsonify({
+                "status": "error",
+                "message": f"Mô hình AI chưa được tải thành công: {ai_load_error}"
+            }), 500
+
+        # 3. Lấy limit, mặc định 24 dòng
+        try:
+            limit = int(request.args.get("limit", 24))
+        except ValueError:
+            limit = 24
+
+        limit = max(1, min(limit, 24))
+
+        # 4. Gom lại toàn bộ dữ liệu raw cũ và mới
+        hourly_groups, total_raw_records, full_group_count = build_hourly_groups_with_meta(device_id)
+
+        if len(hourly_groups) == 0:
+            return jsonify({
+                "status": "error",
+                "message": (
+                    f"Trạm {device_id} chưa có đủ dữ liệu để tạo nhóm giờ hoàn chỉnh. "
+                    f"Cần tối thiểu {RAW_RECORDS_PER_HOUR} bản ghi raw."
+                ),
+                "raw_records_used": total_raw_records,
+                "full_hour_groups": full_group_count,
+                "history": []
+            }), 400
+
+        history_rows = []
+
+        # 5. Lấy tối đa 24 mốc T0 gần nhất
+        start_index = max(0, len(hourly_groups) - limit)
+
+        for i in range(start_index, len(hourly_groups)):
+            # Cửa sổ dữ liệu kết thúc tại T0
+            window_groups = hourly_groups[max(0, i - N_PAST_HOURS + 1): i + 1]
+
+            # Nếu chưa đủ 24 nhóm thì padding nhóm cũ nhất
+            is_cold_start = False
+            if len(window_groups) < N_PAST_HOURS:
+                missing = N_PAST_HOURS - len(window_groups)
+                first_group = window_groups[0]
+                window_groups = [first_group] * missing + window_groups
+                is_cold_start = True
+
+            past_24h_data = np.array(
+                [g["values"] for g in window_groups],
+                dtype=np.float32
+            )
+
+            forecast_results = predict_next_3_hours(past_24h_data)
+
+            if forecast_results is None or len(forecast_results) < 3:
+                continue
+
+            pm25_t1 = max(round(float(forecast_results[0]), 2), 0)
+            pm25_t2 = max(round(float(forecast_results[1]), 2), 0)
+            pm25_t3 = max(round(float(forecast_results[2]), 2), 0)
+
+            t0_group = hourly_groups[i]
+
+            history_rows.append({
+                "group_index": t0_group["group_index"],
+                "t0_time": format_vn_datetime(t0_group["t0_time"]),
+                "t0_pm25_actual": round(float(t0_group["pm25_actual"]), 2),
+                "t1_pm25_pred": pm25_t1,
+                "t2_pm25_pred": pm25_t2,
+                "t3_pm25_pred": pm25_t3,
+                "is_cold_start": is_cold_start
+            })
+
+        return jsonify({
+            "status": "success",
+            "device_id": device_id,
+            "device_name": device.name,
+            "raw_records_used": total_raw_records,
+            "full_hour_groups": full_group_count,
+            "history_limit": limit,
+            "history_count": len(history_rows),
+            "note": (
+                "Các dòng lịch sử được tính lại từ dữ liệu raw đã có trong database "
+                "bằng mô hình AI hiện tại."
+            ),
+            "history": history_rows
+        })
+
+    except Exception as e:
+        return jsonify({
+            "status": "error",
+            "message": str(e)
+        }), 500
 
 # Trang HTML dự báo cho thiết bị bất kỳ
 @app.route('/du-bao/<device_id>')

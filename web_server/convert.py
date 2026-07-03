@@ -1,31 +1,98 @@
-import os  # Thư viện thao tác với đường dẫn file/thư mục trong hệ điều hành
-import tensorflow as tf  # Thư viện TensorFlow dùng để load model Keras và chuyển đổi sang TFLite
+import os
+import tensorflow as tf
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))  # Lấy đường dẫn tuyệt đối tới thư mục đang chứa file Python hiện tại
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-h5_path = os.path.join(BASE_DIR, "best_lstm_model.h5")  # Tạo đường dẫn tới file model Keras đã huấn luyện dạng .h5
-output_path = os.path.join(BASE_DIR, "model.tflite")  # Tạo đường dẫn lưu file model sau khi convert sang định dạng .tflite
+old_h5_path = os.path.join(BASE_DIR, "best_lstm_model.h5")
+new_h5_path = os.path.join(BASE_DIR, "best_lstm_model_unroll.h5")
+output_path = os.path.join(BASE_DIR, "model.tflite")
 
-print("TensorFlow version:", tf.__version__)  # In phiên bản TensorFlow đang sử dụng để kiểm tra môi trường convert
-print("Loading model from:", h5_path)  # In đường dẫn file .h5 sẽ được load
-print("Saving TFLite model to:", output_path)  # In đường dẫn file .tflite sẽ được tạo ra
+print("TensorFlow version:", tf.__version__)
+print("Loading old model from:", old_h5_path)
 
-model = tf.keras.models.load_model(h5_path, compile=False)  # Load mô hình LSTM từ file .h5, không cần compile vì chỉ dùng để convert/dự báo
+old_model = tf.keras.models.load_model(old_h5_path, compile=False)
 
-converter = tf.lite.TFLiteConverter.from_keras_model(model)  # Tạo bộ chuyển đổi TFLite từ mô hình Keras đã load
+print("Old model summary:")
+old_model.summary()
+
+# Lấy input shape, ví dụ: (24, 5)
+input_shape = old_model.input_shape[1:]
+print("Input shape:", input_shape)
+
+# Tìm layer LSTM trong model cũ
+old_lstm_layer = None
+for layer in old_model.layers:
+    if isinstance(layer, tf.keras.layers.LSTM):
+        old_lstm_layer = layer
+        break
+
+if old_lstm_layer is None:
+    raise RuntimeError("Không tìm thấy layer LSTM trong model cũ.")
+
+lstm_units = old_lstm_layer.units
+print("LSTM units:", lstm_units)
+
+# Tìm layer Dense cuối trong model cũ
+old_dense_layer = None
+for layer in reversed(old_model.layers):
+    if isinstance(layer, tf.keras.layers.Dense):
+        old_dense_layer = layer
+        break
+
+if old_dense_layer is None:
+    raise RuntimeError("Không tìm thấy layer Dense cuối trong model cũ.")
+
+output_units = old_dense_layer.units
+print("Output units:", output_units)
+
+# Tạo model mới dạng unroll=True để tránh lỗi TensorListReserve
+new_model = tf.keras.Sequential([
+    tf.keras.layers.Input(shape=input_shape),
+    tf.keras.layers.LSTM(
+        lstm_units,
+        activation="tanh",
+        recurrent_activation="sigmoid",
+        unroll=True
+    ),
+    tf.keras.layers.Dense(output_units)
+])
+
+# Build model mới
+new_model.build((None,) + input_shape)
+
+# Copy trọng số LSTM và Dense từ model cũ sang model mới
+new_model.layers[0].set_weights(old_lstm_layer.get_weights())
+new_model.layers[1].set_weights(old_dense_layer.get_weights())
+
+print("New model summary:")
+new_model.summary()
+
+new_model.save(new_h5_path)
+print("Saved unrolled model to:", new_h5_path)
+
+# Convert sang TFLite KHÔNG dùng SELECT_TF_OPS
+converter = tf.lite.TFLiteConverter.from_keras_model(new_model)
 
 converter.target_spec.supported_ops = [
-    tf.lite.OpsSet.TFLITE_BUILTINS,
-    tf.lite.OpsSet.SELECT_TF_OPS
+    tf.lite.OpsSet.TFLITE_BUILTINS
 ]
 
-converter._experimental_lower_tensor_list_ops = False
 converter.optimizations = []
 
-tflite_model = converter.convert()  # Thực hiện quá trình chuyển đổi mô hình từ Keras .h5 sang TFLite
+print("Converting to TFLite...")
+tflite_model = converter.convert()
 
-with open(output_path, "wb") as f:  # Mở file đầu ra ở chế độ ghi nhị phân
-    f.write(tflite_model)  # Ghi nội dung model TFLite vào file model.tflite
+with open(output_path, "wb") as f:
+    f.write(tflite_model)
 
-print("Done. New model.tflite size:", os.path.getsize(output_path), "bytes")  # In thông báo hoàn tất và kích thước file TFLite
+print("Done. Saved TFLite model to:", output_path)
+print("TFLite size:", os.path.getsize(output_path), "bytes")
 
+# Kiểm tra model có còn Flex ops không
+with open(output_path, "rb") as f:
+    content = f.read()
+
+if b"Flex" in content:
+    print("WARNING: model.tflite vẫn còn Flex ops. Render có thể không chạy được.")
+else:
+    print("OK: model.tflite không chứa Flex ops.")

@@ -1373,7 +1373,7 @@ def export_excel(device_id):
     for r in records:
         ws.append([
             r.id,
-            r.timestamp,
+            format_vn_datetime(r.timestamp),
             r.device_id,
             r.pm25,
             r.pm10,

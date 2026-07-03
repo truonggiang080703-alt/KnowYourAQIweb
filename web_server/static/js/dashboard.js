@@ -295,10 +295,11 @@ function fetchData() {
 }
 
 function loadForecastSummary() {
-    // Gọi API dự báo PM2.5/VN_AQI theo đúng device_id hiện tại
-    fetch(`/api/predict-aqi?device_id=${currentDeviceId}`, { cache: "no-store" })
+    fetch(`/api/predict-aqi?device_id=${currentDeviceId}&t=${Date.now()}`, { cache: "no-store" })
         .then(res => res.json())
         .then(data => {
+            console.log("Forecast API response:", data);
+
             if (data.status === 'success') {
                 const h1 = data.predictions.hour_1;
                 const h2 = data.predictions.hour_2;
@@ -309,12 +310,12 @@ function loadForecastSummary() {
                 updateForecastBox(3, h3);
             } else {
                 console.error("Lỗi API dự báo:", data.message);
-                showForecastError();
+                showForecastError(data.message || "Không dự báo được");
             }
         })
         .catch(error => {
             console.error("Lỗi khi gọi API dự báo:", error);
-            showForecastError();
+            showForecastError("Lỗi kết nối API");
         });
 }
 
@@ -347,7 +348,7 @@ function updateForecastBox(hourIndex, forecastData) {
     }
 }
 
-function showForecastError() {
+function showForecastError(message) {
     for (let i = 1; i <= 3; i++) {
         const aqiElement = document.getElementById(`forecast-aqi-${i}`);
         const pm25Element = document.getElementById(`forecast-pm25-${i}`);
@@ -356,7 +357,7 @@ function showForecastError() {
         if (aqiElement) aqiElement.innerText = "--";
         if (pm25Element) pm25Element.innerText = "--";
         if (levelElement) {
-            levelElement.innerText = "Chưa đủ dữ liệu";
+            levelElement.innerText = message || "Không dự báo được";
             levelElement.style.backgroundColor = "#6c757d";
             levelElement.style.color = "#ffffff";
         }

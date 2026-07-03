@@ -1974,6 +1974,132 @@ def get_prediction_history(device_id):
             "message": str(e)
         }), 500
 
+@app.route('/api/export_prediction_history/<device_id>')
+@login_required
+def export_prediction_history(device_id):
+    try:
+        # 1. Kiểm tra thiết bị và quyền truy cập
+        device = Device.query.get(device_id)
+
+        if not device or device.user_id != current_user.id:
+            return jsonify({
+                "success": False,
+                "message": "Unauthorized"
+            }), 403
+
+        # 2. Kiểm tra mô hình AI
+        if interpreter is None or air_scaler is None:
+            return jsonify({
+                "success": False,
+                "message": f"Mô hình AI chưa được tải thành công: {ai_load_error}"
+            }), 500
+
+        # 3. Lấy dữ liệu nhóm giờ từ toàn bộ database
+        hourly_groups, total_raw_records, full_group_count = build_hourly_groups_with_meta(device_id)
+
+        if len(hourly_groups) == 0:
+            return jsonify({
+                "success": False,
+                "message": "Chưa có đủ dữ liệu để xuất lịch sử dự báo."
+            }), 400
+
+        # 4. Tạo workbook Excel
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Prediction History"
+
+        ws.append([
+            "STT",
+            "Thời gian chốt dữ liệu T0",
+            "PM2.5 T0 thực tế (µg/m³)",
+            "PM2.5 dự báo T1 (µg/m³)",
+            "PM2.5 dự báo T2 (µg/m³)",
+            "PM2.5 dự báo T3 (µg/m³)",
+            "Ghi chú"
+        ])
+
+        # 5. Lấy tối đa 24 mốc T0 gần nhất để giống bảng trên web
+        limit = 24
+        start_index = max(0, len(hourly_groups) - limit)
+
+        stt = 1
+
+        for i in range(start_index, len(hourly_groups)):
+            # Cửa sổ dữ liệu kết thúc tại T0
+            window_groups = hourly_groups[max(0, i - N_PAST_HOURS + 1): i + 1]
+
+            is_cold_start = False
+
+            # Nếu chưa đủ 24 nhóm thì padding nhóm cũ nhất
+            if len(window_groups) < N_PAST_HOURS:
+                missing = N_PAST_HOURS - len(window_groups)
+                first_group = window_groups[0]
+                window_groups = [first_group] * missing + window_groups
+                is_cold_start = True
+
+            past_24h_data = np.array(
+                [g["values"] for g in window_groups],
+                dtype=np.float32
+            )
+
+            forecast_results = predict_next_3_hours(past_24h_data)
+
+            if forecast_results is None or len(forecast_results) < 3:
+                continue
+
+            pm25_t1 = max(round(float(forecast_results[0]), 2), 0)
+            pm25_t2 = max(round(float(forecast_results[1]), 2), 0)
+            pm25_t3 = max(round(float(forecast_results[2]), 2), 0)
+
+            t0_group = hourly_groups[i]
+
+            note = "Bù dữ liệu do chưa đủ 24 nhóm" if is_cold_start else ""
+
+            ws.append([
+                stt,
+                format_vn_datetime(t0_group["t0_time"]),
+                round(float(t0_group["pm25_actual"]), 2),
+                pm25_t1,
+                pm25_t2,
+                pm25_t3,
+                note
+            ])
+
+            stt += 1
+
+        # 6. Tự chỉnh độ rộng cột cho dễ đọc
+        for column_cells in ws.columns:
+            max_length = 0
+            column_letter = column_cells[0].column_letter
+
+            for cell in column_cells:
+                try:
+                    cell_length = len(str(cell.value))
+                    if cell_length > max_length:
+                        max_length = cell_length
+                except:
+                    pass
+
+            ws.column_dimensions[column_letter].width = max_length + 3
+
+        # 7. Xuất file Excel
+        output = BytesIO()
+        wb.save(output)
+        output.seek(0)
+
+        return send_file(
+            output,
+            as_attachment=True,
+            download_name=f"{device_id}_prediction_history.xlsx",
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+
+    except Exception as e:
+        return jsonify({
+            "success": False,
+            "message": str(e)
+        }), 500
+
 # Trang HTML dự báo cho thiết bị bất kỳ
 @app.route('/du-bao/<device_id>')
 def forecast_detail(device_id):

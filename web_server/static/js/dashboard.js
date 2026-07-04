@@ -319,6 +319,35 @@ function loadForecastSummary() {
         });
 }
 
+function getI18nText(key, fallback = "") {
+    const lang = localStorage.getItem("site_language") || "vi";
+
+    if (
+        typeof i18n_dict !== "undefined" &&
+        i18n_dict[lang] &&
+        i18n_dict[lang][key]
+    ) {
+        return i18n_dict[lang][key];
+    }
+
+    return fallback;
+}
+
+function translateAqiLevel(level) {
+    const levelKeyMap = {
+        "Tốt": "aqi_good",
+        "Trung bình": "aqi_moderate",
+        "Kém": "aqi_poor",
+        "Xấu": "aqi_bad",
+        "Rất xấu": "aqi_very_bad",
+        "Nguy hại": "aqi_hazardous"
+    };
+
+    const key = levelKeyMap[level];
+
+    return key ? getI18nText(key, level) : level;
+}
+
 function updateForecastBox(hourIndex, forecastData) {
     const aqiElement = document.getElementById(`forecast-aqi-${hourIndex}`);
     const pm25Element = document.getElementById(`forecast-pm25-${hourIndex}`);
@@ -336,7 +365,9 @@ function updateForecastBox(hourIndex, forecastData) {
     }
 
     if (levelElement) {
-        levelElement.innerText = forecastData.level || "--";
+        levelElement.innerText = forecastData.level
+            ? translateAqiLevel(forecastData.level)
+            : "--";
         levelElement.style.backgroundColor = forecastData.color || "#6c757d";
 
         // Nếu màu nền là vàng thì chữ nên để màu đen cho dễ đọc
@@ -357,7 +388,10 @@ function showForecastError(message) {
         if (aqiElement) aqiElement.innerText = "--";
         if (pm25Element) pm25Element.innerText = "--";
         if (levelElement) {
-            levelElement.innerText = message || "Không dự báo được";
+            levelElement.innerText = getI18nText(
+                "forecast_insufficient_data",
+                "Chưa đủ dữ liệu"
+            );
             levelElement.style.backgroundColor = "#6c757d";
             levelElement.style.color = "#ffffff";
         }

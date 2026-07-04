@@ -4,29 +4,39 @@
 {% block content %}
 <div class="container mt-4">
     <div class="d-flex align-items-center mb-4">
-        <a href="/quan-ly/{{ device_id }}" class="btn btn-outline-secondary me-3"><i class="fas fa-arrow-left"></i> Quay lại</a>
+        <a href="/quan-ly/{{ device_id }}" class="btn btn-outline-secondary me-3">
+            <i class="fas fa-arrow-left"></i>
+            <span data-i18n="forecast_back">Quay lại</span>
+        </a>
+
         <h3 class="fw-bold mb-0" style="font-family: 'iCielCadena', sans-serif;">
-            Phân tích Dự báo AI: <span class="text-primary">{{ station_name }}</span>
+            <span data-i18n="forecast_analysis_title">Phân tích dự báo AI</span>:
+            <span class="text-primary">{{ station_name }}</span>
         </h3>
     </div>
 
     <div class="card shadow-sm rounded-4 mb-4">
         <div class="card-header bg-white">
-            <h5 class="fw-bold text-primary mb-0"><i class="fas fa-robot"></i> Dự báo VN_AQI từ Nồng độ PM2.5</h5>
+            <h5 class="fw-bold text-primary mb-0">
+                <i class="fas fa-robot"></i>
+                <span data-i18n="forecast_vnaqi_from_pm25">
+                    Dự báo VN_AQI từ nồng độ PM2.5
+                </span>
+            </h5>
         </div>
         <div class="card-body">
             <div class="table-responsive">
                 <table class="table table-bordered text-center align-middle">
                     <thead class="table-light">
                         <tr>
-                            <th>Mốc thời gian</th>
-                            <th>PM2.5 dự báo (µg/m³)</th>
-                            <th>VN_AQI dự báo</th>
-                            <th>Trạng thái CLKK</th>
+                            <th data-i18n="forecast_time_point">Mốc thời gian</th>
+                            <th data-i18n="forecast_pm25_value">PM2.5 dự báo (µg/m³)</th>
+                            <th data-i18n="forecast_vnaqi_value">VN_AQI dự báo</th>
+                            <th data-i18n="forecast_air_status">Trạng thái CLKK</th>
                         </tr>
                     </thead>
                     <tbody id="detail-forecast-table">
-                        <tr><td colspan="4">Đang dùng AI tính toán...</td></tr>
+                        <tr><td colspan="4" data-i18n="forecast_ai_calculating">Đang dùng AI tính toán...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -39,9 +49,12 @@
                 <div>
                     <h5 class="fw-bold text-primary mb-0">
                         <i class="fas fa-clock-rotate-left"></i>
-                        Lịch sử dự báo 24 mốc gần nhất
+                        <span data-i18n="forecast_history_title">
+                            Lịch sử dự báo 24 mốc gần nhất
+                        </span>
                     </h5>
-                    <small class="text-muted">
+
+                    <small class="text-muted" data-i18n="forecast_history_note">
                         Tính lại từ dữ liệu raw đã lưu trong database
                     </small>
                 </div>
@@ -49,7 +62,7 @@
                 <a href="/api/export_prediction_history/{{ device_id }}"
                 class="btn btn-sm btn-outline-success rounded-pill fw-bold">
                     <i class="fas fa-file-excel me-1"></i>
-                    Xuất Excel
+                    <span data-i18n="forecast_export_excel">Xuất Excel</span>
                 </a>
             </div>
         </div>
@@ -59,17 +72,19 @@
                 <table class="table table-bordered table-hover text-center align-middle">
                     <thead class="table-light">
                         <tr>
-                            <th>STT nhóm</th>
-                            <th>Thời gian chốt dữ liệu T0</th>
-                            <th>PM2.5 T0 thực tế (µg/m³)</th>
-                            <th>PM2.5 dự báo T1</th>
-                            <th>PM2.5 dự báo T2</th>
-                            <th>PM2.5 dự báo T3</th>
+                            <th data-i18n="forecast_history_index">STT nhóm</th>
+                            <th data-i18n="forecast_history_t0_time">Thời gian chốt dữ liệu T0</th>
+                            <th data-i18n="forecast_history_t0_actual">
+                                PM2.5 T0 thực tế (µg/m³)
+                            </th>
+                            <th data-i18n="forecast_history_t1">PM2.5 dự báo T1</th>
+                            <th data-i18n="forecast_history_t2">PM2.5 dự báo T2</th>
+                            <th data-i18n="forecast_history_t3">PM2.5 dự báo T3</th>
                         </tr>
                     </thead>
                     <tbody id="prediction-history-table">
                         <tr>
-                            <td colspan="6" class="text-muted">
+                            <td colspan="6" class="text-muted" data-i18n="forecast_history_loading">
                                 Đang tải lịch sử dự báo...
                             </td>
                         </tr>
@@ -81,7 +96,7 @@
 
     <!-- Biểu đồ dự báo PM2.5 -->
     <div class="card mt-4 shadow-sm">
-        <div class="card-header fw-bold text-primary">
+        <div class="card-header fw-bold text-primary" data-i18n="forecast_pm25_chart_title">
             Biểu đồ dự báo nồng độ PM2.5
         </div>
         <div class="card-body">
@@ -93,7 +108,7 @@
 
     <!-- Biểu đồ dự báo VN_AQI -->
     <div class="card mt-4 shadow-sm">
-        <div class="card-header fw-bold text-primary">
+        <div class="card-header fw-bold text-primary" data-i18n="forecast_aqi_chart_title">
             Biểu đồ dự báo chỉ số VN_AQI
         </div>
         <div class="card-body">
@@ -106,6 +121,35 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
+    function forecastText(key, fallback = "") {
+        const lang = localStorage.getItem("site_language") || "vi";
+
+        if (
+            typeof i18n_dict !== "undefined" &&
+            i18n_dict[lang] &&
+            i18n_dict[lang][key]
+        ) {
+            return i18n_dict[lang][key];
+        }
+
+        return fallback;
+    }
+
+    function translateForecastLevel(level) {
+        const levelKeys = {
+            "Tốt": "aqi_good",
+            "Trung bình": "aqi_moderate",
+            "Kém": "aqi_poor",
+            "Xấu": "aqi_bad",
+            "Rất xấu": "aqi_very_bad",
+            "Nguy hại": "aqi_hazardous"
+        };
+
+        const key = levelKeys[level];
+
+        return key ? forecastText(key, level) : level;
+    }    
+
     function loadPredictionHistory() {
         fetch(`/api/prediction-history/{{ device_id }}?limit=24&t=${Date.now()}`, { cache: "no-store" })
             .then(res => res.json())
@@ -123,7 +167,13 @@
                     tbody.innerHTML = `
                         <tr>
                             <td colspan="6" class="text-danger fw-bold text-center">
-                                Không tải được lịch sử dự báo: ${data.message || 'Lỗi không xác định'}
+                                ${forecastText(
+                                    "forecast_history_error",
+                                    "Không tải được lịch sử dự báo"
+                                )}: ${data.message || forecastText(
+                                    "forecast_unknown_error",
+                                    "Lỗi không xác định"
+                                )}
                             </td>
                         </tr>
                     `;
@@ -134,7 +184,10 @@
                     tbody.innerHTML = `
                         <tr>
                             <td colspan="6" class="text-muted text-center">
-                                Chưa có lịch sử dự báo đủ điều kiện hiển thị.
+                                ${forecastText(
+                                    "forecast_history_empty",
+                                    "Chưa có lịch sử dự báo đủ điều kiện hiển thị."
+                                )}
                             </td>
                         </tr>
                     `;
@@ -143,7 +196,14 @@
 
                 tbody.innerHTML = data.history.map((row, index) => {
                     const coldStartBadge = row.is_cold_start
-                        ? `<div class="small text-warning mt-1">Bù dữ liệu do chưa đủ 24 nhóm</div>`
+                        ? `
+                            <div class="small text-warning mt-1">
+                                ${forecastText(
+                                    "forecast_cold_start",
+                                    "Bù dữ liệu do chưa đủ 24 nhóm"
+                                )}
+                            </div>
+                        `
                         : "";
 
                     return `
@@ -170,7 +230,10 @@
                     tbody.innerHTML = `
                         <tr>
                             <td colspan="6" class="text-danger fw-bold text-center">
-                                Lỗi kết nối tới API lịch sử dự báo.
+                                ${forecastText(
+                                    "forecast_history_connection_error",
+                                    "Lỗi kết nối tới API lịch sử dự báo."
+                                )}
                             </td>
                         </tr>
                     `;
@@ -198,7 +261,13 @@
                     forecastTable.innerHTML = `
                         <tr>
                             <td colspan="4" class="text-danger fw-bold text-center">
-                                Không dự báo được: ${data.message || 'Lỗi không xác định'}
+                                ${forecastText(
+                                    "forecast_error",
+                                    "Không dự báo được"
+                                )}: ${data.message || forecastText(
+                                    "forecast_unknown_error",
+                                    "Lỗi không xác định"
+                                )}
                             </td>
                         </tr>
                     `;
@@ -224,7 +293,7 @@
                             <td>
                                 <span class="badge rounded-pill"
                                       style="background-color:${item.color}; color:${textColor};">
-                                    ${item.level}
+                                    ${translateForecastLevel(item.level)}
                                 </span>
                             </td>
                         </tr>
@@ -232,10 +301,19 @@
                 }
 
                 forecastTable.innerHTML = `
-                    ${makeForecastRow('Giờ thứ 1', h1)}
-                    ${makeForecastRow('Giờ thứ 2', h2)}
-                    ${makeForecastRow('Giờ thứ 3', h3)}
-                `;
+                    ${makeForecastRow(
+                        forecastText("forecast_hour_1", "Giờ thứ 1"),
+                        h1
+                    )}
+                    ${makeForecastRow(
+                        forecastText("forecast_hour_2", "Giờ thứ 2"),
+                        h2
+                    )}
+                    ${makeForecastRow(
+                        forecastText("forecast_hour_3", "Giờ thứ 3"),
+                        h3
+                    )}
+                `;  
 
                 drawForecastCharts(h1, h2, h3);
             })
@@ -248,7 +326,10 @@
                     forecastTable.innerHTML = `
                         <tr>
                             <td colspan="4" class="text-danger fw-bold text-center">
-                                Lỗi kết nối tới API dự báo. Vui lòng mở F12 → Console để xem chi tiết.
+                                ${forecastText(
+                                    "forecast_connection_error",
+                                    "Lỗi kết nối tới API dự báo."
+                                )}
                             </td>
                         </tr>
                     `;
@@ -260,7 +341,11 @@
     // HÀM VẼ BIỂU ĐỒ
     // ==============================
     function drawForecastCharts(h1, h2, h3) {
-        const labels = ['Giờ thứ 1', 'Giờ thứ 2', 'Giờ thứ 3'];
+        const labels = [
+            forecastText("forecast_hour_1", "Giờ thứ 1"),
+            forecastText("forecast_hour_2", "Giờ thứ 2"),
+            forecastText("forecast_hour_3", "Giờ thứ 3")
+        ];
 
         const pm25Canvas = document.getElementById('pm25ForecastChart');
 
@@ -272,7 +357,10 @@
                 data: {
                     labels: labels,
                     datasets: [{
-                        label: 'PM2.5 dự báo (µg/m³)',
+                        label: forecastText(
+                            "forecast_pm25_dataset",
+                            "PM2.5 dự báo (µg/m³)"
+                        ),
                         data: [h1.pm25, h2.pm25, h3.pm25],
                         borderColor: 'rgba(220, 53, 69, 1)',
                         backgroundColor: 'rgba(220, 53, 69, 0.2)',
@@ -307,7 +395,10 @@
                         x: {
                             title: {
                                 display: true,
-                                text: 'Mốc dự báo'
+                                text: forecastText(
+                                    "forecast_axis_time",
+                                    "Mốc dự báo"
+                                )
                             }
                         }
                     }
@@ -325,7 +416,10 @@
                 data: {
                     labels: labels,
                     datasets: [{
-                        label: 'VN_AQI dự báo',
+                        label: forecastText(
+                            "forecast_aqi_dataset",
+                            "VN_AQI dự báo"
+                        ),
                         data: [h1.aqi, h2.aqi, h3.aqi],
                         backgroundColor: [h1.color, h2.color, h3.color],
                         borderColor: [h1.color, h2.color, h3.color],
@@ -340,7 +434,12 @@
                         tooltip: {
                             callbacks: {
                                 label: function(context) {
-                                    const levels = [h1.level, h2.level, h3.level];
+                                    const levels = [
+                                        translateForecastLevel(h1.level),
+                                        translateForecastLevel(h2.level),
+                                        translateForecastLevel(h3.level)
+                                    ];
+
                                     return `VN_AQI: ${context.raw} - ${levels[context.dataIndex]}`;
                                 }
                             }

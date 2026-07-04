@@ -66,6 +66,23 @@ const i18n_dict = {
         "check_3": "Xem lịch sử dữ liệu và xu hướng ô nhiễm không khí",
         "check_4": "Quản lý trạm đo và thiết bị cá nhân",
 
+        // Trang quản lý chi tiết trạm
+        "station_label": "Trạm",
+        "download_excel": "Tải dữ liệu Excel",
+        "forecast_next_3_hours": "Dự báo 3 giờ tới",
+        "view_forecast_details": "Xem chi tiết",
+        "forecast_hour_1": "Giờ tới",
+        "forecast_hour_2": "+2 Giờ",
+        "forecast_hour_3": "+3 Giờ",
+        "forecast_insufficient_data": "Chưa đủ dữ liệu",
+
+        "aqi_good": "Tốt",
+        "aqi_moderate": "Trung bình",
+        "aqi_poor": "Kém",
+        "aqi_bad": "Xấu",
+        "aqi_very_bad": "Rất xấu",
+        "aqi_hazardous": "Nguy hại",
+
         // Cụm từ trong mục Cảnh báo
         "alert_page_title": "Quản lý cảnh báo",
         "alert_page_desc": "Theo dõi các cảnh báo chất lượng không khí, trạng thái trạm đo và các sự kiện vượt ngưỡng trong hệ thống KnowYourAQI.",
@@ -121,6 +138,52 @@ const i18n_dict = {
         "immediate_alert_desc": "Nếu chất lượng không khí chuyển từ mức bình thường sang mức xấu, hệ thống sẽ gửi email cảnh báo ngay lập tức.",
         "auto_update_10s": "Tự cập nhật mỗi 10 giây",
         "no_matching_alerts": "Không có cảnh báo phù hợp với bộ lọc hiện tại.",
+
+        "station_location_map": "Bản đồ vị trí trạm đo",
+        "realtime_location_tracking": "Theo dõi vị trí realtime",
+        "gps_marker_auto_update": "Marker sẽ tự cập nhật theo tọa độ GPS mới nhất của thiết bị.",
+        "focus_current_location": "Đưa về vị trí hiện tại",
+
+        // Trang dự báo chi tiết
+        "forecast_back": "Quay lại",
+        "forecast_analysis_title": "Phân tích dự báo AI",
+        "forecast_vnaqi_from_pm25": "Dự báo VN_AQI từ nồng độ PM2.5",
+
+        "forecast_time_point": "Mốc thời gian",
+        "forecast_pm25_value": "PM2.5 dự báo (µg/m³)",
+        "forecast_vnaqi_value": "VN_AQI dự báo",
+        "forecast_air_status": "Trạng thái chất lượng không khí",
+        "forecast_ai_calculating": "Đang dùng AI tính toán...",
+
+        "forecast_history_title": "Lịch sử dự báo 24 mốc gần nhất",
+        "forecast_history_note": "Tính lại từ dữ liệu raw đã lưu trong cơ sở dữ liệu",
+        "forecast_export_excel": "Xuất Excel",
+        "forecast_history_index": "STT",
+        "forecast_history_t0_time": "Thời gian chốt dữ liệu T0",
+        "forecast_history_t0_actual": "PM2.5 T0 thực tế (µg/m³)",
+        "forecast_history_t1": "PM2.5 dự báo T1",
+        "forecast_history_t2": "PM2.5 dự báo T2",
+        "forecast_history_t3": "PM2.5 dự báo T3",
+        "forecast_history_loading": "Đang tải lịch sử dự báo...",
+
+        "forecast_pm25_chart_title": "Biểu đồ dự báo nồng độ PM2.5",
+        "forecast_aqi_chart_title": "Biểu đồ dự báo chỉ số VN_AQI",
+
+        "forecast_hour_1": "Giờ thứ 1",
+        "forecast_hour_2": "Giờ thứ 2",
+        "forecast_hour_3": "Giờ thứ 3",
+        "forecast_axis_time": "Mốc dự báo",
+        "forecast_pm25_dataset": "PM2.5 dự báo (µg/m³)",
+        "forecast_aqi_dataset": "VN_AQI dự báo",
+
+        "forecast_history_error": "Không tải được lịch sử dự báo",
+        "forecast_history_empty": "Chưa có lịch sử dự báo đủ điều kiện hiển thị.",
+        "forecast_history_connection_error": "Lỗi kết nối tới API lịch sử dự báo.",
+        "forecast_error": "Không dự báo được",
+        "forecast_unknown_error": "Lỗi không xác định",
+        "forecast_connection_error": "Lỗi kết nối tới API dự báo.",
+        "forecast_cold_start": "Bù dữ liệu do chưa đủ 24 nhóm",
+
 
         //Cụm từ trong Quản lý thiết bị
         "view_data": "Xem Dữ Liệu",
@@ -209,6 +272,23 @@ const i18n_dict = {
         "restore_password": "Restore Password",
         "return_login": "Return Login Page",
 
+        // Station detail page
+        "station_label": "Station",
+        "download_excel": "Download Excel Data",
+        "forecast_next_3_hours": "3-Hour Forecast",
+        "view_forecast_details": "View Details",
+        "forecast_hour_1": "Next Hour",
+        "forecast_hour_2": "+2 Hours",
+        "forecast_hour_3": "+3 Hours",
+        "forecast_insufficient_data": "Insufficient data",
+
+        "aqi_good": "Good",
+        "aqi_moderate": "Moderate",
+        "aqi_poor": "Poor",
+        "aqi_bad": "Unhealthy",
+        "aqi_very_bad": "Very Unhealthy",
+        "aqi_hazardous": "Hazardous",
+
         // Alert page phrases
         "alert_page_title": "Alert Management",
         "alert_page_desc": "Monitor air quality alerts, station status, and threshold-exceeding events in the KnowYourAQI system.",
@@ -264,6 +344,53 @@ const i18n_dict = {
         "immediate_alert_desc": "If air quality changes from normal to poor, the system will send an alert email immediately.",
         "auto_update_10s": "Update every 10 seconds",
         "no_matching_alerts": "No alerts match the current filter.",
+
+        "station_location_map": "Station Location Map",
+        "realtime_location_tracking": "Real-time Location Tracking",
+        "gps_marker_auto_update": "The marker is automatically updated using the device's latest GPS coordinates.",
+        "focus_current_location": "Go to Current Location",
+
+        // Detailed forecast page
+        "forecast_back": "Back",
+        "forecast_analysis_title": "AI Forecast Analysis",
+        "forecast_vnaqi_from_pm25": "VN_AQI Forecast from PM2.5 Concentration",
+
+        "forecast_time_point": "Forecast Horizon",
+        "forecast_pm25_value": "Forecast PM2.5 (µg/m³)",
+        "forecast_vnaqi_value": "Forecast VN_AQI",
+        "forecast_air_status": "Air Quality Status",
+        "forecast_ai_calculating": "AI is calculating the forecast...",
+
+        "forecast_history_title": "Forecast History — Latest 24 Points",
+        "forecast_history_note": "Recalculated from raw data stored in the database",
+        "forecast_export_excel": "Export Excel",
+        "forecast_history_index": "No.",
+        "forecast_history_t0_time": "T0 Closing Time",
+        "forecast_history_t0_actual": "Actual PM2.5 at T0 (µg/m³)",
+        "forecast_history_t1": "Forecast PM2.5 at T1",
+        "forecast_history_t2": "Forecast PM2.5 at T2",
+        "forecast_history_t3": "Forecast PM2.5 at T3",
+        "forecast_history_loading": "Loading forecast history...",
+
+        "forecast_pm25_chart_title": "PM2.5 Forecast Chart",
+        "forecast_aqi_chart_title": "VN_AQI Forecast Chart",
+
+        "forecast_hour_1": "Hour 1",
+        "forecast_hour_2": "Hour 2",
+        "forecast_hour_3": "Hour 3",
+        "forecast_axis_time": "Forecast Horizon",
+        "forecast_pm25_dataset": "Forecast PM2.5 (µg/m³)",
+        "forecast_aqi_dataset": "Forecast VN_AQI",
+
+        "forecast_history_error": "Unable to load forecast history",
+        "forecast_history_empty": "No eligible forecast history is available.",
+        "forecast_history_connection_error": "Unable to connect to the forecast history API.",
+        "forecast_error": "Unable to generate forecast",
+        "forecast_unknown_error": "Unknown error",
+        "forecast_connection_error": "Unable to connect to the forecast API.",
+        "forecast_cold_start": "Data padded because fewer than 24 groups are available",
+
+
 
         "view_data": "View Data",
         "add_new_device": "Add New Device",
@@ -354,6 +481,23 @@ const i18n_dict = {
         "check_3": "Consultation de l'historique des données et des tendances de pollution",
         "check_4": "Gestion des stations de mesure et des appareils personnels",
 
+        // Page de détail de la station
+        "station_label": "Station",
+        "download_excel": "Télécharger les données Excel",
+        "forecast_next_3_hours": "Prévisions pour les 3 prochaines heures",
+        "view_forecast_details": "Voir les détails",
+        "forecast_hour_1": "Prochaine heure",
+        "forecast_hour_2": "+2 heures",
+        "forecast_hour_3": "+3 heures",
+        "forecast_insufficient_data": "Données insuffisantes",
+
+        "aqi_good": "Bon",
+        "aqi_moderate": "Moyen",
+        "aqi_poor": "Mauvais",
+        "aqi_bad": "Très mauvais",
+        "aqi_very_bad": "Extrêmement mauvais",
+        "aqi_hazardous": "Dangereux",
+
         // Expressions de la page Alertes
         "alert_page_title": "Gestion des alertes",
         "alert_page_desc": "Suivez les alertes de qualité de l'air, l'état des stations et les événements dépassant les seuils dans le système KnowYourAQI.",
@@ -410,6 +554,52 @@ const i18n_dict = {
         "auto_update_10s": "Mise à jour toutes les 10 secondes",
         "no_matching_alerts": "Aucune alerte ne correspond au filtre actuel.",
 
+        "station_location_map": "Carte de localisation de la station",
+        "realtime_location_tracking": "Suivi de la position en temps réel",
+        "gps_marker_auto_update": "Le marqueur est mis à jour automatiquement selon les dernières coordonnées GPS de l'appareil.",
+        "focus_current_location": "Recentrer sur la position actuelle",
+
+        // Page détaillée des prévisions
+        "forecast_back": "Retour",
+        "forecast_analysis_title": "Analyse des prévisions par IA",
+        "forecast_vnaqi_from_pm25": "Prévision du VN_AQI à partir de la concentration de PM2.5",
+
+        "forecast_time_point": "Horizon de prévision",
+        "forecast_pm25_value": "PM2.5 prévu (µg/m³)",
+        "forecast_vnaqi_value": "VN_AQI prévu",
+        "forecast_air_status": "État de la qualité de l'air",
+        "forecast_ai_calculating": "L'IA calcule les prévisions...",
+
+        "forecast_history_title": "Historique des 24 dernières prévisions",
+        "forecast_history_note": "Recalculé à partir des données brutes enregistrées dans la base de données",
+        "forecast_export_excel": "Exporter vers Excel",
+        "forecast_history_index": "N°",
+        "forecast_history_t0_time": "Heure de clôture des données T0",
+        "forecast_history_t0_actual": "PM2.5 réel à T0 (µg/m³)",
+        "forecast_history_t1": "PM2.5 prévu à T1",
+        "forecast_history_t2": "PM2.5 prévu à T2",
+        "forecast_history_t3": "PM2.5 prévu à T3",
+        "forecast_history_loading": "Chargement de l'historique des prévisions...",
+
+        "forecast_pm25_chart_title": "Graphique des prévisions de PM2.5",
+        "forecast_aqi_chart_title": "Graphique des prévisions du VN_AQI",
+
+        "forecast_hour_1": "Heure 1",
+        "forecast_hour_2": "Heure 2",
+        "forecast_hour_3": "Heure 3",
+        "forecast_axis_time": "Horizon de prévision",
+        "forecast_pm25_dataset": "PM2.5 prévu (µg/m³)",
+        "forecast_aqi_dataset": "VN_AQI prévu",
+
+        "forecast_history_error": "Impossible de charger l'historique des prévisions",
+        "forecast_history_empty": "Aucun historique de prévision admissible n'est disponible.",
+        "forecast_history_connection_error": "Impossible de se connecter à l'API de l'historique des prévisions.",
+        "forecast_error": "Impossible de générer les prévisions",
+        "forecast_unknown_error": "Erreur inconnue",
+        "forecast_connection_error": "Impossible de se connecter à l'API de prévision.",
+        "forecast_cold_start": "Données complétées car moins de 24 groupes sont disponibles",
+
+
         // Cụm từ trong Quản lý thiết bị
         "view_data": "Voir les données",
         "add_new_device": "Ajouter une nouvelle station",
@@ -423,6 +613,7 @@ const i18n_dict = {
         "device_map": "Carte Des Appareils",
         "lost_connection": "L'appareil a perdu la connexion. Veuillez réessayer.",
         
+
         // Nội dung trang Giới thiệu
         "about_content": `
             <p><strong>KnowYourAQI</strong> est un système de collecte et d'alerte précoce des indicateurs environnementaux tels que la concentration de particules fines PM2.5, PM10, la température, l'humidité et d'autres polluants.</p>
@@ -493,29 +684,40 @@ function changeLanguage(langCode) {
 document.addEventListener("DOMContentLoaded", translatePage);
 
 function updateAQIColor(aqi) {
-    const container = document.getElementById('aqi-container');
-    const text = document.getElementById('aqi-text');
-    // Cập nhật màu của AQI
-    
-    if (!container || !text) return; // Nếu không có thẻ này thì thoát hàm luôn
-    
+    const container = document.getElementById("aqi-container");
+    const textElement = document.getElementById("aqi-text");
+
+    if (!container || !textElement) return;
+
+    let color = "#6c757d";
+    let levelKey = "updating";
+
     if (aqi <= 50) {
-        container.style.backgroundColor = '#00e400';
-        text.innerText = 'Tốt'; //Xanh lá
+        color = "#00E400";
+        levelKey = "aqi_good";
     } else if (aqi <= 100) {
-        container.style.backgroundColor = '#ffff00'; //Vàng
-        container.style.color = '#333'; 
-        text.innerText = 'Trung bình';
+        color = "#FFFF00";
+        levelKey = "aqi_moderate";
     } else if (aqi <= 150) {
-        container.style.backgroundColor = '#ff7e00';Cam
-        container.style.color = 'white';
-        text.innerText = 'Kém (Kém với nhóm nhạy cảm)'; //đỏ
+        color = "#FF7E00";
+        levelKey = "aqi_poor";
     } else if (aqi <= 200) {
-        container.style.backgroundColor = '#ff0000'; // TÍm
-        text.innerText = 'Xấu';
+        color = "#FF0000";
+        levelKey = "aqi_bad";
+    } else if (aqi <= 300) {
+        color = "#8F3F97";
+        levelKey = "aqi_very_bad";
     } else {
-        container.style.backgroundColor = '#8f3f97'; //TÍm
-        text.innerText = 'Rất xấu / Nguy hại';
+        color = "#7E0023";
+        levelKey = "aqi_hazardous";
+    }
+
+    container.style.backgroundColor = color;
+    textElement.innerText = getI18nText(levelKey, "--");
+
+    if (color === "#FFFF00" || color === "#00E400") {
+        container.style.color = "#000000";
+    } else {
+        container.style.color = "#ffffff";
     }
 }
-
